@@ -2,7 +2,8 @@ import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,recibirAbono,identificarAbonoPendiente} from '../lib/recorrido.js';
+import {emitirNotaCredito,cancelarPedido,resolverCaso,autorizarCondicionFacturacion,controlFacturacion} from '../lib/finanzas.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
@@ -16,20 +17,30 @@ const acciones={
   decidir_cambio_entrega:x=>({...comunes(x),id_solicitud:id(x.id_solicitud,'Solicitud'),decision:x.decision,comentario:x.comentario}),
   despachar:x=>({...comunes(x),lineas:x.lineas,fecha:x.fecha,vehiculo:x.vehiculo,ventana:x.ventana}),
   confirmar_recepcion:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),lineas:x.lineas,fecha:x.fecha,recibido_por:x.recibido_por,hora:x.hora}),
-  facturar:x=>({...comunes(x),fecha:x.fecha}),
+  facturar:x=>({...comunes(x),fecha:x.fecha,lineas:Array.isArray(x.lineas)?x.lineas:undefined}),
   registrar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),monto:x.monto,fecha:x.fecha}),
-  conciliar:x=>comunes(x)
+  conciliar:x=>comunes(x),
+  // Agente de Finanzas (FIN-04, 06, 08, 09)
+  recibir_abono:x=>({...comunes(x),monto:x.monto,fecha:x.fecha,referencia:String(x.referencia||'').slice(0,120)}),
+  identificar_abono:x=>({...comunes(x),id_abono:id(x.id_abono,'Abono')}),
+  nota_credito:x=>({...comunes(x),id_factura:id(x.id_factura,'Factura'),lineas:Array.isArray(x.lineas)?x.lineas:undefined,monto:x.monto,motivo:x.motivo}),
+  cancelar:x=>({...comunes(x),motivo:String(x.motivo||'').slice(0,300)}),
+  resolver_caso:x=>({...comunes(x),id_caso:id(x.id_caso,'Caso'),resolucion:String(x.resolucion||'').slice(0,500),actor:'Agente de Finanzas'}),
+  autorizar_condicion_facturacion:x=>({...comunes(x),modo:x.modo,actor:'Jefatura Comercial (demo)'}),
+  control_facturacion:x=>comunes(x)
 };
 const funciones={
   preparar:prepararPedido,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
-  decidir_cambio_entrega:decidirCambioEntrega,despachar,confirmar_recepcion:confirmarRecepcion,facturar,registrar_cobro:registrarCobro,conciliar:conciliarPedido
+  decidir_cambio_entrega:decidirCambioEntrega,despachar,confirmar_recepcion:confirmarRecepcion,facturar,registrar_cobro:registrarCobro,conciliar:conciliarPedido,
+  recibir_abono:recibirAbono,identificar_abono:identificarAbonoPendiente,nota_credito:emitirNotaCredito,cancelar:cancelarPedido,resolver_caso:resolverCaso,
+  autorizar_condicion_facturacion:autorizarCondicionFacturacion,control_facturacion:controlFacturacion
 };
 
 async function atender(req,res){
   try{
     metodo(req,['GET','POST']);
     // Las tablas del recorrido se crean la primera vez que la simulación las usa (también en simulaciones ya abiertas).
-    await consulta('SELECT public.demo_pc4_configurar($1::uuid)',[req.headers['x-demo-session']]);
+    await consulta('SELECT public.demo_fin_configurar($1::uuid)',[req.headers['x-demo-session']]);
     if(req.method==='GET'){
       const pedido=id(req.query?.id_pedido,'Pedido');
       return respuesta(res,200,{ok:true,seguimiento:await conRepo(repo=>seguimiento(repo,pedido),{lectura:true})});
