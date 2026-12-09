@@ -189,3 +189,52 @@ Cada evento queda en `bitacora_eventos` (solo altas) con agente, rol, actor, hor
 
 ### Pruebas
 `tests/fin_credito.test.js`, `tests/fin_factura_cobro.test.js` y `tests/fin_excepciones.test.js`, con el caso compartido de 360 cajas de La Alameda en `tests/fin_caso_pc4.mjs`.
+
+## 10. Agente de Finanzas · Fase 2 (FIN-05, FIN-07, FIN-12)
+
+**Requisito:** ejecutar `sql/08_finanzas_fase2.sql` después de `07`. Crea `public.demo_fin2_configurar(uuid)`, que incluye la Fase 1 y agrega `promesas_pago`, `prorrogas`, `extractos_bancarios` y `proyecciones_caja`. Las reglas están en `lib/finanzas-cartera.js` (puras) y las acciones en `lib/finanzas-fase2.js`. El panel de la Jefatura de Finanzas suma la sección «Cartera, banco y caja».
+
+- **FIN-05 · Cartera y cobranza (`revisar_cartera`, proceso diario).**
+  - **Antigüedad:** clasifica lo por cobrar en vigente, 1–30, 31–60, 61–90 y más de 90 días.
+  - **Recordatorios:** envía uno 3 días antes del vencimiento y otro al vencer, una sola vez cada uno (evento RECORDATORIO_COBRO).
+  - **Mora mayor a 30 días:** el crédito queda SUSPENDIDO (FIN-01 lo respeta) y se emite MORA_DETECTADA.
+  - **Mora mayor a 60 días:** es crítica y escala a la Jefatura de Finanzas, en un solo caso por cliente.
+  - **Al regularizar:** el agente reactiva el crédito.
+  - **Indicadores:** calcula el DSO y los días de cobro frente al plazo.
+  - **Promesa de pago (`promesa_pago`):** se registra sin cambiar el vencimiento ni la CxC; solo mueve la caja (regla de oro 8).
+  - **Prórroga (`prorroga`):** hasta 15 días, una vez por factura, la concede el agente y cambia el vencimiento; una segunda prórroga o más días escalan.
+- **FIN-07 · Conciliación bancaria (`conciliar_extracto`).**
+  - Cruza el extracto con los cobros del ERP por referencia, importe y fecha (tolerancia de 3 días).
+  - Clasifica cada partida: CONCILIADO, SOLO_ERP, SOLO_BANCO, DUPLICADO_BANCO, IMPORTE_DISTINTO o FECHA_FUERA.
+  - Arma el puente de diferencias y verifica que el control quede en 0.
+  - Acción por clase:
+
+    | Clase | Acción del agente |
+    |---|---|
+    | SOLO_BANCO | Abono por identificar (FIN-06). |
+    | DUPLICADO_BANCO | Reclamo escalado a la Jefatura. |
+    | IMPORTE_DISTINTO | Hasta S/ 10 lo ajusta el agente; más, escala. |
+    | SOLO_ERP, FECHA_FUERA | El agente lo verifica. |
+- **FIN-12 · Caja proyectada (`proyectar_caja`).**
+  - **Entradas:** el saldo de cada CxC (en la fecha prometida si hay promesa, si no en su vencimiento; lo vencido entra hoy) y los cobros esperados de lo aún no facturado (FIN-03).
+  - **Proyección:** día a día, durante 30 días.
+  - **Alerta:** bajo la caja mínima emite ALERTA_CAJA, una sola vez por fecha.
+  - **Explicación:** muestra qué evento movió qué importe frente a la proyección anterior.
+  - **Saldo inicial:** el último extracto con saldo final, o el que se indique.
+  - **Egresos:** todavía no hay; llegan con la Fase 3 (FIN-10 y FIN-11).
+
+**Parámetros nuevos** (por confirmar; la Jefatura los ajusta):
+
+| Parámetro | Valor |
+|---|---|
+| `recordatorio_dias_antes` | 3 (dato del documento) |
+| `mora_critica_dias` | 60 |
+| `banco_tolerancia_dias` | 3 |
+| `caja_minima` | 0 (alerta solo si la caja proyectada es negativa) |
+| `caja_horizonte_dias` | 30 |
+
+Siguen vigentes `dias_mora_suspension` = 30, `prorroga_max_dias` = 15 y `ajuste_bancario_max` = S/ 10.
+
+**Eventos activados:** PROMESA_PAGO, MORA_DETECTADA, ALERTA_CAJA, RECORDATORIO_COBRO y EXTRACTO_BANCARIO. Quedan solo declarados los de la Fase 3: FACTURA_PROVEEDOR, RECEPCION_ACEPTADA y SOLICITUD_GASTO.
+
+**Pruebas:** `tests/fin_cartera.test.js` y `tests/fin_banco_caja.test.js`, con los ejemplos de S13 (FV de S/ 900 que queda en S/ 300 con 1 día vencido; banco S/ 62 000 frente a ERP S/ 62 360) y el de S14 (pago el día 45, que mueve la proyección y no la contabilidad).

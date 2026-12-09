@@ -1,7 +1,7 @@
 // Repositorio en memoria para probar el recorrido sin base de datos. Imita lo que garantiza PostgreSQL en sql/06:
 // la promesa original no se puede reescribir y la bitácora solo admite altas.
 const TABLAS=['promesas_entrega','preparaciones','solicitudes_cambio_entrega','guias_remision','recepciones','facturas','cuentas_por_cobrar','cobros','conciliaciones','bitacora_eventos','liberaciones_calidad',
-  'notas_credito','casos_finanzas','abonos','condiciones_facturacion','pagos'];
+  'notas_credito','casos_finanzas','abonos','condiciones_facturacion','pagos','promesas_pago','prorrogas','extractos_bancarios','proyecciones_caja'];
 const clonar=x=>JSON.parse(JSON.stringify(x));
 const valido=(r,fecha)=>(r.calidad||'LIBERADO')==='LIBERADO'&&(!r.vence||!fecha||r.vence>fecha);
 
@@ -51,6 +51,17 @@ export function repoMemoria({pedido,reservado=[],produccion:asignada=[],clientes
     async insertarSolicitud(f){const s={id_solicitud:`sol-${++n}`,...clonar(f)};this.solicitudes.push(s);return clonar(s);},
     async actualizarSolicitud(id,c,esperado){const s=this.solicitudes.find(x=>x.id_solicitud===id);if(!s||(esperado&&s.estado!==esperado))return null;Object.assign(s,clonar(c));return clonar(s);},
     async activarLinea(id,monto,plazo){const c=clientes.find(x=>x.id_cliente===id);c.linea_credito=Math.max(Number(c.linea_credito||0),monto);c.plazo_credito_dias=plazo;},
+    // ---- Fase 2 (sql/08_finanzas_fase2.sql) ----
+    async cartera(){
+      return clonar(t.cuentas_por_cobrar.map(c=>{const f=t.facturas.find(x=>x.id===c.id_factura)||{};
+        const pagos=t.cobros.filter(b=>b.id_cxc===c.id).map(b=>b.fecha).sort();
+        return {...c,id_cliente:pedido.id_cliente,numero:f.numero,fecha:f.fecha,total:c.monto,fecha_pago:Number(c.saldo)===0?pagos.at(-1)||null:null};}));
+    },
+    async clientesSuspendidos(){return clonar(clientes.filter(c=>c.credito_suspendido).map(c=>({id_cliente:c.id_cliente})));},
+    async suspenderCredito(id,susp,motivo){const c=clientes.find(x=>x.id_cliente===id);if(c){c.credito_suspendido=susp;c.motivo_suspension=motivo;}},
+    async movimientosErp(){return clonar(t.cobros.map(b=>{const ab=t.abonos.find(x=>x.id_cxc===b.id_cxc&&x.monto===b.monto&&x.fecha===b.fecha);
+      const f=t.facturas.find(x=>x.id===t.cuentas_por_cobrar.find(c=>c.id===b.id_cxc)?.id_factura);return {id:b.id,referencia:ab?.referencia||f?.numero||'',monto:b.monto,fecha:b.fecha};}));},
+    async cobrosEsperados(){return clonar([{id_pedido:pedido.id_pedido,total:pedido.total,facturado:t.facturas.reduce((x,f)=>x+Number(f.total),0),pagos:t.pagos}].filter(x=>x.pagos.length));},
     async solicitudesEscaladas(){return clonar(this.solicitudes.filter(s=>s.estado==='ESCALADA_JEFATURA_FINANZAS'));},
     async insertar(tabla,fila){const f=clonar({id:`${tabla}-${++n}`,creado_en:new Date(Date.now()+n).toISOString(),...fila});
       if(tabla==='condiciones_facturacion'&&t[tabla].some(x=>x.id_pedido===f.id_pedido))throw new Error('La condición de facturación ya fue autorizada.');t[tabla].push(f);return clonar(f);},
