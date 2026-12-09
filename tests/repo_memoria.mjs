@@ -1,10 +1,11 @@
 // Repositorio en memoria para probar el recorrido sin base de datos. Imita lo que garantiza PostgreSQL en sql/06:
 // la promesa original no se puede reescribir y la bitácora solo admite altas.
-const TABLAS=['promesas_entrega','preparaciones','solicitudes_cambio_entrega','guias_remision','recepciones','facturas','cuentas_por_cobrar','cobros','conciliaciones','bitacora_eventos','liberaciones_calidad'];
+const TABLAS=['promesas_entrega','preparaciones','solicitudes_cambio_entrega','guias_remision','recepciones','facturas','cuentas_por_cobrar','cobros','conciliaciones','bitacora_eventos','liberaciones_calidad',
+  'notas_credito','casos_finanzas','abonos','condiciones_facturacion','pagos'];
 const clonar=x=>JSON.parse(JSON.stringify(x));
 const valido=(r,fecha)=>(r.calidad||'LIBERADO')==='LIBERADO'&&(!r.vence||!fecha||r.vence>fecha);
 
-export function repoMemoria({pedido,reservado=[],produccion:asignada=[]}){
+export function repoMemoria({pedido,reservado=[],produccion:asignada=[],clientes=[],historial={}}){
   // La producción nace CONDICIONAL (pendiente de Calidad); solo la LIBERADA puede prepararse y despacharse.
   const produccion=asignada.map(p=>({id_asignacion:'ASIG-'+p.id_producto,id_plan:'PLAN-'+p.id_producto,estado:'CONDICIONAL',...p}));
   const t=Object.fromEntries(TABLAS.map(n=>[n,[]]));
@@ -33,9 +34,26 @@ export function repoMemoria({pedido,reservado=[],produccion:asignada=[]}){
     async datos(){
       return {preparaciones:clonar(t.preparaciones),promesas:clonar(t.promesas_entrega),solicitudes:clonar(t.solicitudes_cambio_entrega),
         guias:clonar(t.guias_remision),recepciones:clonar(t.recepciones),facturas:clonar(t.facturas),cxc:clonar(t.cuentas_por_cobrar),
-        cobros:clonar(t.cobros),conciliaciones:clonar(t.conciliaciones),bitacora:clonar(t.bitacora_eventos),liberaciones:clonar(t.liberaciones_calidad)};
+        cobros:clonar(t.cobros),conciliaciones:clonar(t.conciliaciones),bitacora:clonar(t.bitacora_eventos),liberaciones:clonar(t.liberaciones_calidad),
+        notas_credito:clonar(t.notas_credito),casos:clonar(t.casos_finanzas),abonos:clonar(t.abonos.filter(x=>x.id_pedido)),condicion:clonar(t.condiciones_facturacion[0]||null),pagos:clonar(t.pagos)};
     },
-    async insertar(tabla,fila){const f=clonar({id:`${tabla}-${++n}`,...fila});t[tabla].push(f);return clonar(f);},
+    // ---- Agente de Finanzas (imita sql/07_finanzas.sql) ----
+    ajustes:{},solicitudes:[],clientes,
+    async parametros(){return clonar(this.ajustes);},
+    async guardarParametro(clave,valor){this.ajustes[clave]=valor;},
+    async listar(tabla,filtro={}){return clonar(t[tabla].filter(f=>Object.entries(filtro).every(([k,v])=>f[k]===v)));},
+    async liberarReservas(){inventario.reservas_liberadas=true;reservado.length=0;},
+    async insertarPago(f){return this.insertar('pagos',{estado:'PENDIENTE',...f});},
+    async actualizarPago(id,c){return this.actualizar('pagos',id,c);},
+    async cliente(id){return clonar(clientes.find(c=>c.id_cliente===id)||null);},
+    async historialCliente(id){return clonar(historial[id]||[]);},
+    async solicitud(id){return clonar(this.solicitudes.find(s=>s.id_solicitud===id)||null);},
+    async insertarSolicitud(f){const s={id_solicitud:`sol-${++n}`,...clonar(f)};this.solicitudes.push(s);return clonar(s);},
+    async actualizarSolicitud(id,c,esperado){const s=this.solicitudes.find(x=>x.id_solicitud===id);if(!s||(esperado&&s.estado!==esperado))return null;Object.assign(s,clonar(c));return clonar(s);},
+    async activarLinea(id,monto,plazo){const c=clientes.find(x=>x.id_cliente===id);c.linea_credito=Math.max(Number(c.linea_credito||0),monto);c.plazo_credito_dias=plazo;},
+    async solicitudesEscaladas(){return clonar(this.solicitudes.filter(s=>s.estado==='ESCALADA_JEFATURA_FINANZAS'));},
+    async insertar(tabla,fila){const f=clonar({id:`${tabla}-${++n}`,creado_en:new Date(Date.now()+n).toISOString(),...fila});
+      if(tabla==='condiciones_facturacion'&&t[tabla].some(x=>x.id_pedido===f.id_pedido))throw new Error('La condición de facturación ya fue autorizada.');t[tabla].push(f);return clonar(f);},
     async actualizar(tabla,id,cambios){
       if(tabla==='bitacora_eventos')throw new Error('La bitácora es de solo lectura');
       const f=t[tabla].find(x=>x.id===id);

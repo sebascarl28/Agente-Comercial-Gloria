@@ -88,3 +88,104 @@ Una grabación puede respaldar la exposición, pero no reemplaza la ejecución e
 ## 8. Declaración de uso de IA y validación humana
 
 El agente usa DeepSeek y Groq únicamente para interpretar lo que escribe el cliente (con reglas locales de respaldo). **El recorrido de la PC4 no usa IA**: preparar, despachar, liberar, facturar, conciliar y cobrar son acciones de reglas ejecutadas por personas o por el agente de reglas. El código del recorrido fue desarrollado con asistencia de Claude y revisado y probado por el grupo.
+
+## 9. Agente de Finanzas (Fase 1: FIN-01, 02, 03, 04, 06, 08, 09 y bitácora)
+
+Fuente: «Agente de Finanzas: mapa del área, interacciones y flujos» (GE703, 8 dic 2026). El Agente de Finanzas ocupa el puesto de una persona del área: **decide solo dentro de su facultad** y lo que la excede **sube a la Jefatura de Finanzas** (actor humano externo, con panel propio en la pestaña «Jefatura de Finanzas»). Niveles: N1 consulta, N2 decide dentro de su facultad, N3 ejecuta por reglas, N4 escala con el caso armado. La IA no decide importes, saldos ni aprobaciones.
+
+**Requisito:** ejecutar `sql/07_finanzas.sql` después de 01–06. Crea `public.demo_fin_configurar(uuid)`, que agrega en el esquema de cada simulación: `parametros_finanzas`, `abonos`, `notas_credito`, `casos_finanzas` y `condiciones_facturacion`; las columnas `evento` e `id_documento` en `bitacora_eventos`; `credito_suspendido` en `clientes`, y `expediente`, `regla` y `nivel` en `solicitudes_credito`. Es idempotente.
+
+### Archivos
+| Archivo | Rol |
+|---|---|
+| `lib/finanzas-parametros.js` | Única tabla de topes y decisiones abiertas (valor por defecto y descripción). |
+| `lib/finanzas-reglas.js` | Reglas puras, sin base de datos ni IA. |
+| `lib/finanzas-eventos.js` | Catálogo de eventos y `registrarEvento` (bitácora inmutable). |
+| `lib/finanzas.js` | Acciones del agente y de la Jefatura de Finanzas (repo inyectado). |
+| `api/finanzas.js`, `public/finanzas-ui.js` | Panel de la Jefatura de Finanzas. |
+| `lib/recorrido.js`, `lib/service.js`, `api/recorrido.js`, `api/gestion.js` | Integración con el recorrido y el crédito existentes. |
+
+### Flujos
+- **FIN-01 · Crédito por pedido (N1).** Aplica la regla `línea − deuda vigente ≥ total` y responde SUFICIENTE, INSUFICIENTE (con el saldo disponible y las alternativas contado, anticipo o ampliación) o SUSPENDIDO.
+  - Se consulta al elegir pago (`definirPago`) y otra vez al confirmar (`confirmarPedido`). Al confirmar, la deuda se compromete en la misma transacción.
+  - Nadie «rechaza» el pedido.
+  - SUSPENDIDO ya se puede representar (`clientes.credito_suspendido`) y se activará con FIN-05.
+- **FIN-02 · Línea de crédito (N2/N4).** Ya no decide una persona: decide el agente.
+  - **Valida:** RUC de 11 dígitos, monto ≤ S/ 1 000 000, plazo ≤ 120 días; una ampliación debe pedir una línea total mayor que la actual.
+  - **Arma el expediente:** historial, días de cobro, deuda vigente, facturas vencidas y volumen.
+  - **Decide:** dentro de su facultad, oferta. Sobre el tope, con facturas vencidas o sin buen historial, escala a la Jefatura.
+  - **La Jefatura** aprueba, contraoferta o rechaza, con motivo obligatorio. Nunca se reduce una línea aprobada.
+  - **El cliente acepta** y solo entonces se activa la línea. La oferta vence según `vigencia_oferta_horas`.
+- **FIN-03 · Cronograma (N3).** Ante PEDIDO_CONFIRMADO genera los cobros esperados en `pagos`:
+  - CONTADO: vence hoy.
+  - ANTICIPO: 40 % hoy y 60 % contra la última entrega.
+  - CREDITO: vence a los días de plazo (30 por defecto).
+
+  Con la promesa renegociada v2, las fechas se desplazan lo mismo que se movió la entrega. La compuerta financiera existe y está apagada por defecto.
+- **FIN-04 · Facturación (N3/N4).** Solo se factura lo entregado con POD (nombre y hora) y nunca más de `entregado − facturado`. Cada línea lleva precio de lista, descuento aprobado e IGV 18 %.
+  - Numera FAC-00N, crea la CxC con su vencimiento y emite FACTURA_EMITIDA (aviso a Comercial).
+  - Sin POD o con un exceso, bloquea y deja alerta. `control_facturacion` alerta entregas sin factura por más de 24 h.
+  - La condición de facturación la autoriza una sola vez la Jefatura Comercial (`autorizar_condicion_facturacion`). Si no la autorizó, rige el parámetro. Pedir otra condición escala.
+- **FIN-06 · Cobros (N3/N4).** Un abono identificado se aplica a la factura que nombra la referencia o, si no, a la más antigua.
+  - No supera el saldo, su fecha no es anterior a la factura y, si el pedido era a crédito, libera la deuda vigente.
+  - Un abono sin pedido queda POR_IDENTIFICAR y no se aplica; a los 10 días (`revisar_abonos`) se escala.
+- **FIN-08 · Discrepancias (N3/N4).** Cada motivo sigue la ruta de la tabla del documento y abre un caso ABIERTA → EN_REVISION → RESUELTA, con responsable, evidencia y bitácora.
+
+  | Motivo | Qué hace el agente |
+  |---|---|
+  | PRODUCTO_FUERA_DEL_PEDIDO | Bloquea la factura y consulta a Comercial y Almacén. |
+  | GUIA_MAYOR_AL_PEDIDO | No factura el excedente y consulta a Transporte y Almacén. |
+  | FACTURADO_MAS_QUE_ENTREGADO, FACTURA_NO_COINCIDE_CON_GUIA | Emite la NC por la diferencia si está dentro del tope y resuelve el caso. |
+  | FALTANTE_SIN_AUTORIZACION | Deriva a Comercial para la renegociación F8 (deciden el cliente y la Jefatura Comercial). |
+  | MONTO_NO_COINCIDE | Recalcula precio, descuento e IGV; fuera de tolerancia, escala. |
+
+  La conciliación usa lo facturado neto de NC. Al re-conciliar no se duplican casos, y se cierran los que ya no aparecen.
+- **FIN-09 · Notas de crédito y cancelaciones (N3/N4).**
+  - Valida la factura original y que la NC no supere lo facturado menos las NC previas. El motivo es obligatorio.
+  - Una NC hasta S/ 2 000 la emite el agente; sobre ese monto, escala.
+  - La NC reduce la CxC; lo ya cobrado queda como saldo a favor.
+  - Un pedido sin facturar se cancela liberando la reserva, la deuda y los cobros esperados.
+
+### Jefatura de Finanzas
+Recibe los casos fuera de facultad con su expediente (casos y solicitudes de crédito escaladas) y los decide. No puede decidir un agente ni quien escaló (regla de oro 5), y el motivo es obligatorio.
+
+Además, la Jefatura:
+- fija los topes (evento PARAMETRO_AJUSTADO);
+- ve el reporte de decisiones y excepciones;
+- puede revertir una decisión del agente: anular una NC o retirar una oferta de línea aún no aceptada.
+
+### Topes (parámetros por confirmar; valores por defecto)
+| Tope | Valor por defecto |
+|---|---|
+| Línea nueva | S/ 50 000 y 45 días |
+| Ampliación | +30 % |
+| Prórroga (FIN-05) | 15 días, una vez |
+| NC, saldo a favor o reembolso | S/ 2 000 por documento |
+| Ajuste bancario (FIN-07) | S/ 10 por partida |
+| Abono sin identificar | 10 días |
+| Lote de pago (FIN-11) | S/ 20 000 |
+| Gasto (FIN-15) | S/ 1 000 |
+| Tolerancia de conciliación | S/ 0,01 por factura |
+| Plazo de crédito por defecto | 30 días |
+| Anticipo | 40 % |
+
+### Decisiones abiertas (sección 9), con el valor por defecto del documento detrás de un parámetro
+| Decisión | Parámetro y valor |
+|---|---|
+| 1. Condición de facturación | `modo_facturacion = POR_ENTREGA` |
+| 2. Compuerta financiera | `compuerta_financiera = false` |
+| 3. Mora | `mora_suspende_credito = true`, `dias_mora_suspension = 30` (se usa en FIN-05) |
+| 4. Vigencia de la oferta | `vigencia_oferta_horas = 48` |
+| 5. Topes | Tabla anterior |
+| 6. Humano superior | Jefatura de Finanzas con panel propio |
+
+### Eventos
+- **Entrada:** CONSULTA_CREDITO, SOLICITUD_CREDITO, PEDIDO_CONFIRMADO, DESCUENTO_APROBADO, PROMESA_V2, PREPARACION_CON_FALTANTE, ENTREGA_ACEPTADA, DEVOLUCION_O_MERMA, ABONO_RECIBIDO.
+- **Salida:** FACTURA_EMITIDA, ESCALAMIENTO_FINANZAS.
+- **Internos:** DECISION_FINANZAS, ALERTA_FINANZAS, DECISION_JEFATURA_FINANZAS, PARAMETRO_AJUSTADO, DECISION_REVERTIDA.
+- **Solo declarados:** MORA_DETECTADA, ALERTA_CAJA, PROMESA_PAGO, FACTURA_PROVEEDOR, RECEPCION_ACEPTADA, SOLICITUD_GASTO. Registrarlos hoy da error a propósito, para no simular fases futuras.
+
+Cada evento queda en `bitacora_eventos` (solo altas) con agente, rol, actor, hora, ID de pedido o documento, nivel y regla aplicada.
+
+### Pruebas
+`tests/fin_credito.test.js`, `tests/fin_factura_cobro.test.js` y `tests/fin_excepciones.test.js`, con el caso compartido de 360 cajas de La Alameda en `tests/fin_caso_pc4.mjs`.

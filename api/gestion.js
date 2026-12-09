@@ -1,15 +1,18 @@
 import { enSimulacion } from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {listarAprobaciones,decidirCredito,decidirDescuento} from '../lib/service.js';
+// Paneles de personas: Jefatura Comercial (descuentos) y Jefatura de Finanzas (líneas de crédito escaladas por el Agente de Finanzas).
+// 'finanzas' se mantiene como alias de 'jefatura_finanzas' para no romper la interfaz existente.
 async function atender(req,res){
   try{
     metodo(req,['GET','POST']);
-    const rol=req.method==='GET'?req.query?.rol:req.body?.rol;
-    if(!['finanzas','jefatura'].includes(rol))falla('Selecciona Finanzas o Jefatura.');
+    let rol=req.method==='GET'?req.query?.rol:req.body?.rol;
+    if(rol==='jefatura_finanzas')rol='finanzas';
+    if(!['finanzas','jefatura'].includes(rol))falla('Selecciona Jefatura de Finanzas o Jefatura Comercial.');
     if(req.method==='GET')return respuesta(res,200,{ok:true,solicitudes:await listarAprobaciones(rol)});
     const x=req.body||{};
     const resultado=rol==='finanzas'?
-      await decidirCredito(x.id_solicitud,x.decision,x.monto,x.plazo_dias,x.comentario):
+      await decidirCredito(x.id_solicitud,x.decision,x.monto,x.plazo_dias,x.comentario,'Jefatura de Finanzas (demo)'):
       await decidirDescuento(x.id_solicitud,x.decision,x.porcentaje,x.comentario);
     respuesta(res,200,{ok:true,resultado});
   }catch(err){errorJson(res,err);}

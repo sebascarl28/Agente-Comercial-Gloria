@@ -24,7 +24,11 @@ test('Confirmación real del servicio reserva stock y distingue producción cond
   if(sql.startsWith('SELECT COALESCE(SUM(cajas),0)::int usados'))return {rows:[{usados:0}]};
   if(sql.startsWith('INSERT INTO pedidos')){datos.pedido={id_pedido:'PED-01',estado:args[2],total:args[3]};return {rows:[datos.pedido]};}
   if(sql.startsWith('INSERT INTO entregas')){datos.entregas.push({producto:args[1],cajas:args[3],origen:args[5],estado:args[6]});return {rows:[]};}
-  if(sql.startsWith('INSERT INTO pagos'))return {rows:[]};
+  if(sql.startsWith('INSERT INTO pagos'))return {rows:[{id:'PAGO-'+args[1]}]};
+  // Agente de Finanzas: FIN-01 lee el crédito del cliente y cada evento queda en la bitácora de la misma transacción.
+  if(sql.startsWith('SELECT id_cliente,razon_social,ruc,linea_credito'))return {rows:[{id_cliente:datos.q.id_cliente,ruc:'20100000001',linea_credito:datos.q.linea_credito,deuda_vigente:datos.q.deuda_vigente,plazo_credito_dias:30,credito_suspendido:false}]};
+  if(sql.startsWith('SELECT clave,valor FROM parametros_finanzas'))return {rows:[]};
+  if(sql.startsWith('INSERT INTO bitacora_eventos')){(datos.eventos??=[]).push(args.find(v=>typeof v==='string'&&/^[A-Z_]{8,}$/.test(v)));return {rows:[{id:'EV'}]};}
   if(sql.startsWith('INSERT INTO reservas_stock')){datos.reservas.push({id:args[1],cajas:args[2]});return {rows:[]};}
   if(sql.startsWith('INSERT INTO asignaciones_produccion')){datos.produccion.push({id:args[1],cajas:args[2]});return {rows:[]};}
   if(sql.startsWith('UPDATE clientes'))return {rows:[]};
@@ -42,6 +46,7 @@ test('Confirmación real del servicio reserva stock y distingue producción cond
    datos.pendiente=false;
    const r=await confirmarPedido('11111111-1111-4111-8111-111111111111');
    assert.equal(r.pedido.estado,'PROGRAMADO_CONDICIONAL');assert.equal(r.pedido.total,23579.23);
+   assert.ok(datos.eventos.includes('CONSULTA_CREDITO')&&datos.eventos.includes('PEDIDO_CONFIRMADO')); // FIN-01 y FIN-03 en la misma transacción
    assert.equal(datos.reservas.reduce((n,x)=>n+x.cajas,0),340);
    assert.deepEqual(datos.produccion,[{id:'OP-EVA-1711',cajas:20}]);
    assert.equal(datos.entregas.find(x=>x.origen==='PRODUCCION').estado,'PROGRAMADA_CONDICIONAL');
