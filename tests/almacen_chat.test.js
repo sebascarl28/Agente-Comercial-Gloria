@@ -82,3 +82,26 @@ test('acepta continuidad, error 2o y presentación de 410 g',()=>{
  const p=['PRD-002','PRD-003'];
  for(const m of ['y 20 cajas de leche evaporada','2o cajas de leche evaporada','20 cajas de Leche Evaporada Gloria 410 g'])assert.equal(interpretarAlmacen(m,p).cajas,20);
 });
+
+test('cero adicional no borra el total físico reportado',()=>{
+ const p=['PRD-002'];
+ assert.deepEqual(interpretarAlmacen('No encontré más, 0 adicionales',p,'PRD-002'),{tipo:'sin_adicional',producto:'PRD-002'});
+ assert.deepEqual(interpretarAlmacen('0 cajas adicionales de evaporada',p),{tipo:'sin_adicional',producto:'PRD-002'});
+});
+
+test('un cero ambiguo pide aclaración y no modifica el picking; una incidencia sí queda en bitácora',async()=>{
+ const lineas=[{id_producto:'PRD-002',cajas:60,precio_unitario:58,descuento_pct:0}];
+ const repo=repoMemoria({pedido:{id_pedido:'p',id_cliente:'c',estado:'REGISTRADO',forma_pago:'CONTADO',total:4065.6,lineas,entregas:lineas.map(l=>({id_producto:l.id_producto,cajas:l.cajas,fecha:'2026-12-15'}))},reservado:[{...lineas[0],cajas:40,vence:'2027-06-09'}]});
+ const a={id_pedido:'p',hoy:'2026-12-11'};
+ await chatAlmacen(repo,{...a,mensaje:'Encontré 40 cajas de evaporada'});
+ let r=await chatAlmacen(repo,{...a,mensaje:'0 cajas'});
+ assert.match(r.mensaje,/No cambié el registro/);
+ assert.equal((await seguimiento(repo,'p',a)).picking_borrador[0].cajas,40);
+ r=await chatAlmacen(repo,{...a,mensaje:'No encontré más, 0 adicionales'});
+ assert.match(r.mensaje,/Mantengo el total ya reportado \(40 de 60\)/);
+ assert.equal((await seguimiento(repo,'p',a)).picking_borrador[0].cajas,40);
+ r=await chatAlmacen(repo,{...a,mensaje:'Reporto una incidencia: faltan 20 cajas de evaporada porque el lote reservado está incompleto'});
+ assert.match(r.mensaje,/Incidencia registrada en la bitácora/);
+ assert.equal((await seguimiento(repo,'p',a)).picking_borrador[0].cajas,40);
+ assert.equal(repo.tablas.bitacora_eventos.at(-1).detalle.tipo,'PICKING_INCIDENCIA');
+});
