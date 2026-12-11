@@ -3,7 +3,7 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef5';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef5';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef6';
 import {produccionCalidad} from './recorrido-ui.js?v=ef5';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
@@ -100,6 +100,7 @@ function recorridoView(v){
   return {ag_orquestador:vistaOrquestador,ag_comercial:vistaSeguimientoPersonal,ag_almacen:vistaAlmacen,ag_transporte:vistaTransporte,ag_finanzas:vistaFinanzas,evidencia:vistaEvidencia}[v](app.recorrido,hUI,n);
 }
 const MENSAJES_REC={
+  revisar_incidencia:()=> 'Revisión registrada. No se modificó el inventario ni la promesa de entrega.',
   finalizar_almacen:r=>r.mensaje,
   embalar:()=> 'Embalaje confirmado. Transporte puede planificar la carga.',planificar_transporte:r=>'Almacén emitió '+r.numero+'. Guía disponible para el conductor.',salida_guia:r=>'Salida registrada con '+r.numero+'.',retraso:r=>'ETA actualizada: '+r.transporte.eta_actual,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
@@ -113,6 +114,7 @@ async function accionRecorrido(el){
   const p=pedidoActual();if(!p)return toast('Primero confirma un pedido.',true);
   const sol=el.dataset.sol,comentario=$('[data-cambio-comentario]')?.value||'';
   const acciones={
+    revisar_incidencia:['revisar_incidencia',{id_incidencia:el.dataset.incidencia,comentario:$(`[data-revision-incidencia="${el.dataset.incidencia}"]`)?.value||''}],
     finalizar_almacen:['finalizar_almacen',{}],
     embalar:['embalar',{conforme:$('#embalajeConforme')?.checked===true}],
     planificar_transporte:['planificar_transporte',{vehiculo:$('[data-veh]')?.value,ventana:$('[data-ventana]')?.value,fecha:$('[data-despacho-fecha]')?.value||undefined,hora_salida:$('[data-hora-salida]')?.value||undefined}],
