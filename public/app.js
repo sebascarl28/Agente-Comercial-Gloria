@@ -376,7 +376,20 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
-document.addEventListener('change',ev=>{if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);});
+document.addEventListener('change',ev=>{
+ if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
+ if(ev.target.matches('[data-veh]')&&app.recorrido?.carga_pendiente){
+  const f=app.recorrido.flota.find(v=>v.id===ev.target.value),c=app.recorrido.carga_pendiente;
+  if(!f)return;
+  const tipo=$('[data-tipo-vehiculo]');if(tipo)tipo.textContent=f.tipo+' · '+f.id;
+  for(const [u,v,m] of [['kg',c.peso_kg,f.capacidad_kg],['m³',c.volumen_m3,f.capacidad_m3]]){
+   const fila=$('[data-capacidad="'+u+'"]');if(!fila)continue;
+   const porcentaje=Math.round(100*v/m);
+   fila.querySelector('b').textContent=Number(v).toLocaleString('es-PE')+' / '+Number(m).toLocaleString('es-PE')+' '+u+' ('+porcentaje+'%)';
+   const i=fila.querySelector('i');i.style.width=Math.min(100,porcentaje)+'%';i.style.background=porcentaje>100?'#b91c2b':'#16864b';
+  }
+ }
+});
 document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
   if(form.id==='chatForm'){sendChat();return;}
   if(form.id==='transporteChatForm'){return run(()=>enviarTransporte(form.elements.mensaje.value));}
