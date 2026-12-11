@@ -1,8 +1,10 @@
+import {vistaTransporteEF} from './transporte-ui.js?v=ef4';
+const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef3';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef3';
-import {produccionCalidad} from './recorrido-ui.js?v=ef3';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef4';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef4';
+import {produccionCalidad} from './recorrido-ui.js?v=ef4';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
@@ -93,10 +95,12 @@ function recorridoView(v){
   if(v==='ag_mantenimiento')return vistaMantenimiento(app.datos,app.recorrido,hUI,n);
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
+  if(v==='ag_transporte')return vistaTransporteEF(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido));
   if(v==='ag_almacen')return vistaAlmacenChat(app.recorrido,hUI,n,chatsAlmacen.get(app.recorrido.pedido.id_pedido),produccionCalidad);
   return {ag_orquestador:vistaOrquestador,ag_comercial:vistaSeguimientoPersonal,ag_almacen:vistaAlmacen,ag_transporte:vistaTransporte,ag_finanzas:vistaFinanzas,evidencia:vistaEvidencia}[v](app.recorrido,hUI,n);
 }
 const MENSAJES_REC={
+  embalar:()=> 'Embalaje confirmado. Transporte puede planificar la carga.',planificar_transporte:r=>'Almacén emitió '+r.numero+'. Guía disponible para el conductor.',salida_guia:r=>'Salida registrada con '+r.numero+'.',retraso:r=>'ETA actualizada: '+r.transporte.eta_actual,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:()=>'Recepción confirmada. El OTIF se recalculó.',
@@ -108,6 +112,10 @@ async function accionRecorrido(el){
   const p=pedidoActual();if(!p)return toast('Primero confirma un pedido.',true);
   const sol=el.dataset.sol,comentario=$('[data-cambio-comentario]')?.value||'';
   const acciones={
+    embalar:['embalar',{conforme:$('#embalajeConforme')?.checked===true}],
+    planificar_transporte:['planificar_transporte',{vehiculo:$('[data-veh]')?.value,ventana:$('[data-ventana]')?.value,fecha:$('[data-despacho-fecha]')?.value||undefined,hora_salida:$('[data-hora-salida]')?.value||undefined}],
+    salida_guia:['salida_guia',{id_guia:el.dataset.guia}],
+    retraso:['retraso',{id_guia:el.dataset.guia,minutos:Number($('[data-retraso]')?.value)}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],
@@ -178,10 +186,18 @@ function menu(){
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
   $('#dateBadge').textContent=corte?'Simulación: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(corte+'T12:00:00Z')):new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
 }
+async function enviarTransporte(mensaje){
+ const p=pedidoActual();if(!p||!app.recorrido)return;
+ const chat=chatsTransporte.get(p.id_pedido)||{mensajes:[]};chatsTransporte.set(p.id_pedido,chat);
+ chat.mensajes.push({rol:'conductor',texto:mensaje});render();
+ try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_transporte',id_pedido:p.id_pedido,mensaje}});
+ app.recorrido=d.seguimiento;app.recorridoError=null;chat.mensajes.push({rol:'agente',texto:d.resultado.mensaje});await cargar({silencioso:true,recorridoListo:true});}
+ catch(e){chat.mensajes.push({rol:'agente',texto:e.message||'No se pudo registrar la operación.'});render();}
+}
 async function enviarAlmacen(mensaje){
   const p=pedidoActual();if(!p||!app.recorrido||app.rol!=='personal')return;
   const m=String(mensaje||'').trim();if(!m)return;
-  const chat=chatsAlmacen.get(p.id_pedido)||{mensajes:[],producto:app.recorrido.picking_guia?.producto||null,bienvenida:{rol:'agente',texto:'Hola. Pedido de '+(app.recorrido.cliente?.razon_social||'cliente')+' por '+app.recorrido.cifras.pedido+' cajas:\n'+app.recorrido.lineas.map(l=>(app.datos.productos.find(p=>p.id_producto===l.id_producto)?.nombre||l.id_producto)+': '+l.pedido+' cajas').join('\n')+'\n'+(app.recorrido.picking_guia?.texto||'Consulta la siguiente tarea.')}};chatsAlmacen.set(p.id_pedido,chat);
+  const chat=chatsAlmacen.get(p.id_pedido)||{mensajes:[],producto:app.recorrido.picking_guia?.producto||null,bienvenida:{rol:'agente',texto:'Buenos días, Sebastián. 🙂\nTienes un pedido de '+(app.recorrido.cliente?.razon_social||'cliente')+' por '+app.recorrido.cifras.pedido+' cajas:\n'+app.recorrido.lineas.map(l=>(app.datos.productos.find(p=>p.id_producto===l.id_producto)?.nombre||l.id_producto)+': '+l.pedido+' cajas').join('\n')+'\n'+(app.recorrido.picking_guia?.texto||'Consulta la siguiente tarea.')}};chatsAlmacen.set(p.id_pedido,chat);
   chat.mensajes.push({rol:'operario',texto:m});render();
   try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_almacen',id_pedido:p.id_pedido,mensaje:m,producto_contexto:chat.producto}});
     chat.producto=d.resultado.producto_contexto||null;
@@ -363,6 +379,7 @@ function enviarDatos(form){return Object.fromEntries(new FormData(form).entries(
 document.addEventListener('change',ev=>{if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);});
 document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
   if(form.id==='chatForm'){sendChat();return;}
+  if(form.id==='transporteChatForm'){return run(()=>enviarTransporte(form.elements.mensaje.value));}
   if(form.id==='almacenChatForm'){const m=form.elements.mensaje.value;return run(()=>enviarAlmacen(m));}
   run(async()=>{
     if(form.id==='modalQuoteForm'){const x=enviarDatos(form);const actual=quote();const anadir=form.dataset.anadir==='1'&&actual&&actual.estado!=='CONFIRMADA';const r=anadir?await action('agregar_producto',{id_cotizacion:actual.id_cotizacion,id_producto:x.producto,cantidad:Number(x.cantidad)}):await action('crear_cotizacion',{id_cliente:app.clienteId,id_producto:x.producto,cantidad:Number(x.cantidad)});app.cotizacionId=r.id_cotizacion;app.view='chat';cerrarModal();await cargar();return;}
@@ -377,7 +394,7 @@ document.addEventListener('keydown',e=>{if(e.target.id==='chatMessage'&&e.key===
 document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el||el.disabled)return;
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();chatsAlmacen.clear();
+    app.sesionId=nuevaSesionId();chatsAlmacen.clear();chatsTransporte.clear();
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();
@@ -388,6 +405,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   if(el.dataset.imprimir!==undefined)return window.print();
   if(el.dataset.toggleAgentes!==undefined)return $('#subAgentes')?.classList.toggle('abierto');
   if(el.dataset.iniciarPc4!==undefined)return run(iniciarCasoPC4);
+  if(el.dataset.transporteMsg!==undefined)return run(()=>enviarTransporte(el.dataset.transporteMsg));
   if(el.dataset.almacenMsg!==undefined)return run(()=>enviarAlmacen(el.dataset.almacenMsg));
   if(el.dataset.rec!==undefined)return run(async()=>{await accionRecorrido(el);if(app.view==='jefatura')await cargarStaff('jefatura');});
   if(el.dataset.top!==undefined)return elegirVista(el.dataset.top);

@@ -36,7 +36,7 @@ test('avance no equivale a preparación y el cierre no duplica',async()=>{
   await m('Ya terminé');assert.equal(repo.tablas.preparaciones.length,0);
   await m('Confirmar picking');await m('Confirmar picking');
   s=await seguimiento(repo,'p',a);
-  assert.equal(s.cifras.preparado,70);assert.equal(s.orquestacion.codigo,'CARGA_LISTA');assert.equal(repo.tablas.preparaciones.length,1);
+  assert.equal(s.cifras.preparado,70);assert.equal(s.orquestacion.codigo,'EMBALAJE_PENDIENTE');assert.equal(repo.tablas.preparaciones.length,1);
 });
 
 test('frases reales del operario: consulta de trabajo, varios productos, typos y restantes',()=>{
@@ -76,4 +76,9 @@ test('registro multiproducto valida todo antes de persistir',async()=>{
  assert.equal(repo.tablas.bitacora_eventos.length,0);
  await chatAlmacen(repo,{...a,mensaje:'Encontré 50 cajas de evaporada y 20 de fresca'});
  assert.equal((await seguimiento(repo,'p',a)).picking_borrador.reduce((s,l)=>s+l.cajas,0),70);
+});
+
+test('acepta continuidad, error 2o y presentación de 410 g',()=>{
+ const p=['PRD-002','PRD-003'];
+ for(const m of ['y 20 cajas de leche evaporada','2o cajas de leche evaporada','20 cajas de Leche Evaporada Gloria 410 g'])assert.equal(interpretarAlmacen(m,p).cajas,20);
 });
