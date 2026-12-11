@@ -39,13 +39,13 @@ export function mensajeCambioEntrega(rec,h,n){
   const fechas=[...new Set(lineas.map(l=>l.fecha))].sort();
   const porFecha=fechas.map(f=>`${total(lineas.filter(l=>l.fecha===f))} cajas el ${h.fechaLarga(f)}`).join(' y ');
   const detalleFalta=falta.map(l=>`${l.pedido-l.preparado} cajas de ${nom(n,l.id_producto)}`).join(' y ');
-  const faltaTxt=falta.length?`En el almacén solo hay ${rec.cifras.preparado} de las ${rec.cifras.pedido} cajas liberadas. Las ${detalleFalta} llegarán después, por la producción programada. `:'';
+  const faltaTxt='Necesitamos ajustar la programación de su pedido. ';
   let estado='';
   if(s.aceptada_cliente&&s.estado==='PENDIENTE_JEFATURA')estado='Usted ya aceptó. Falta la aprobación de Jefatura Comercial.';
   else if(s.estado==='APROBADA_JEFATURA')estado='Jefatura Comercial ya aprobó el cambio. Falta su aceptación.';
   else estado='Este cambio requiere su aceptación y la aprobación de Jefatura Comercial.';
   const botones=!s.aceptada_cliente?`<div class="chat-actions rc-acc">${h.button('✓ Aceptar',`data-rec="cliente_acepta" data-sol="${h.esc(s.id)}"`,'primary')}${h.button('✕ Rechazar',`data-rec="cliente_rechaza" data-sol="${h.esc(s.id)}"`,'outline')}</div>`:'';
-  return `<div class="chat-row agente rc-msg"><div class="avatar">🤖</div><div class="bubble"><strong>Agente Comercial</strong><br/>${h.esc(faltaTxt)}Le propongo una <b>entrega parcial</b>: ${h.esc(porFecha)}. ${h.esc(estado)}${s.estado==='PENDIENTE_JEFATURA'&&!s.aceptada_cliente?' ¿Acepta?':''}<div class="msg-meta">Mensaje generado por reglas ERP/CRM · decisión humana pendiente</div></div></div>${botones}`;
+  return `<div class="chat-row agente rc-msg"><div class="avatar">🤖</div><div class="bubble"><strong>Agente Comercial</strong><br/>${h.esc(faltaTxt)}Le propongo una <b>entrega parcial</b>: ${h.esc(porFecha)}. ${h.esc(estado)}${s.estado==='PENDIENTE_JEFATURA'&&!s.aceptada_cliente?' ¿Acepta?':''}<div class="msg-meta">Actualización de entrega</div></div></div>${botones}`;
 }
 
 // ---------- Agente de Almacén ----------
@@ -226,8 +226,8 @@ export function trackerCliente(rec,h){
   const fase=(hecho,total)=>hecho<=0?'pendiente':hecho>=total?'listo':'curso';
   const pasos=[
     {t:'Pedido confirmado',e:'listo',d:`${t} cajas`},
-    {t:'Preparando tu pedido',e:fase(c.preparado,t),d:c.preparado>0?`${c.preparado} de ${t} cajas preparadas`:'Aún no empieza'},
-    {t:'En camino',e:fase(c.despachado,t),d:c.despachado>0?`${c.despachado} de ${t} cajas en camino`:'Aún no sale'},
+    {t:'Preparación',e:c.preparado>=t?'listo':c.despachado>0||c.preparado>0||rec.pedido.estado==='EN_PREPARACION'||rec.bitacora?.some(b=>b.detalle?.tipo==='PICKING_BORRADOR')?'curso':'pendiente',d:c.preparado>=t?'Pedido listo':c.despachado>0?'Preparando entregas restantes':'Coordinando tus productos'},
+    {t:'En camino',e:fase(c.despachado,t),d:c.despachado>0?'Despacho registrado':'Pendiente de salida'},
     {t:'Entregado',e:fase(c.entregado,t),d:c.entregado>0?`${c.entregado} de ${t} cajas recibidas`:'Pendiente de entrega'},
     {t:'Facturado',e:fase(c.facturado,t),d:c.facturado>0?`${c.facturado} de ${t} cajas facturadas`:'Se factura lo entregado'}
   ];

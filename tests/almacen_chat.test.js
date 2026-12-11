@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {interpretarAlmacen,borradorPicking,capacidadPicking} from '../lib/almacen-chat.js';
+import {interpretarAlmacen,borradorPicking,capacidadPicking,guiaPicking} from '../lib/almacen-chat.js';
 import {chatAlmacen,seguimiento} from '../lib/recorrido.js';
 import {repoMemoria} from './repo_memoria.mjs';
 const ids=['PRD-001','PRD-002'];
@@ -37,4 +37,43 @@ test('avance no equivale a preparación y el cierre no duplica',async()=>{
   await m('Confirmar picking');await m('Confirmar picking');
   s=await seguimiento(repo,'p',a);
   assert.equal(s.cifras.preparado,70);assert.equal(s.orquestacion.codigo,'CARGA_LISTA');assert.equal(repo.tablas.preparaciones.length,1);
+});
+
+test('frases reales del operario: consulta de trabajo, varios productos, typos y restantes',()=>{
+ const p=['PRD-002','PRD-003'];
+ assert.equal(interpretarAlmacen('Hay productos para empaquetar?',p).tipo,'resumen');
+ assert.deepEqual(interpretarAlmacen('Encontre las cajas de 50 evaporada y las 20 de fresca',p),{tipo:'cantidades',items:[{producto:'PRD-002',cajas:50},{producto:'PRD-003',cajas:20}]});
+ assert.equal(interpretarAlmacen('50 cajas de evaporada',p).cajas,50);
+ assert.equal(interpretarAlmacen('ECNONTRE 50 CAJAS DE LECHE EVAPORADA',p).cajas,50);
+ assert.equal(interpretarAlmacen('Solo encontré 30',p,'PRD-002').cajas,30);
+ assert.equal(interpretarAlmacen('Encontre las 20 cajas restantes de leche evaporada gloria',p).tipo,'restantes');
+ assert.equal(interpretarAlmacen('ZONA B',p).producto,'PRD-002');
+ assert.equal(interpretarAlmacen('B-01-01 50 reservadas',p).tipo,'ubicacion');
+});
+test('guía proactiva y restantes no duplican; parcial requiere orden explícita',async()=>{
+ const lineas=[{id_producto:'PRD-003',cajas:20,precio_unitario:62,descuento_pct:0},{id_producto:'PRD-002',cajas:50,precio_unitario:58,descuento_pct:0}];
+ const repo=repoMemoria({pedido:{id_pedido:'p',id_cliente:'c',estado:'REGISTRADO',forma_pago:'CONTADO',total:4885.2,lineas,entregas:lineas.map(l=>({id_producto:l.id_producto,cajas:l.cajas,fecha:'2026-12-15'}))},reservado:lineas.map(l=>({...l,id_lote:l.id_producto==='PRD-002'?'LOT-EVA-01':'LOT-FRE-01',vence:'2027-06-09'}))});
+ const a={id_pedido:'p',hoy:'2026-12-11'};
+ const m=(mensaje,producto_contexto)=>chatAlmacen(repo,{...a,mensaje,producto_contexto});
+ let s=await seguimiento(repo,'p',a);
+ assert.equal(s.picking_guia.producto,'PRD-002');
+ await m('Solo encontré 30');
+ await m('Encontré 20 cajas de fresca');
+ await m('Confirmar picking');
+ assert.equal(repo.tablas.preparaciones.length,0);
+ await m('Encontré las 20 restantes','PRD-002');
+ await m('Encontré las 20 restantes','PRD-002');
+ s=await seguimiento(repo,'p',a);
+ assert.equal(s.picking_borrador.find(x=>x.id_producto==='PRD-002').cajas,50);
+ await m('Confirmar picking');
+ assert.equal((await seguimiento(repo,'p',a)).cifras.preparado,70);
+});
+test('registro multiproducto valida todo antes de persistir',async()=>{
+ const lineas=[{id_producto:'PRD-002',cajas:50,precio_unitario:58,descuento_pct:0},{id_producto:'PRD-003',cajas:20,precio_unitario:62,descuento_pct:0}];
+ const repo=repoMemoria({pedido:{id_pedido:'p',id_cliente:'c',estado:'REGISTRADO',forma_pago:'CONTADO',total:4885.2,lineas,entregas:lineas.map(l=>({id_producto:l.id_producto,cajas:l.cajas,fecha:'2026-12-15'}))},reservado:lineas.map(l=>({...l,vence:'2027-06-09'}))});
+ const a={id_pedido:'p',hoy:'2026-12-11'};
+ await chatAlmacen(repo,{...a,mensaje:'Encontré 50 cajas de evaporada y 21 de fresca'});
+ assert.equal(repo.tablas.bitacora_eventos.length,0);
+ await chatAlmacen(repo,{...a,mensaje:'Encontré 50 cajas de evaporada y 20 de fresca'});
+ assert.equal((await seguimiento(repo,'p',a)).picking_borrador.reduce((s,l)=>s+l.cajas,0),70);
 });
