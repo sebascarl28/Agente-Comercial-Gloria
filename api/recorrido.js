@@ -1,14 +1,16 @@
+import {interpretarOperativo} from '../lib/ia-operativa.js';
 import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
 // Solo se aceptan datos de negocio. El actor y el reloj los fija el servidor, no el navegador.
 const comunes=x=>({id_pedido:id(x.id_pedido,'Pedido')});
 const acciones={
+  finalizar_almacen:x=>comunes(x),
   embalar:x=>({...comunes(x),conforme:x.conforme===true}),
   planificar_transporte:x=>({...comunes(x),vehiculo:x.vehiculo,ventana:x.ventana,fecha:x.fecha,hora_salida:x.hora_salida}),
   salida_guia:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
@@ -27,10 +29,11 @@ const acciones={
   conciliar:x=>comunes(x)
 };
 const funciones={
+  finalizar_almacen:finalizarAlmacen,
   embalar:confirmarEmbalaje,planificar_transporte:planificarTransporte,salida_guia:salirConGuia,retraso:reportarRetraso,chat_transporte:chatTransporte,
   chat_almacen:chatAlmacen,
   preparar:prepararPedido,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
-  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:confirmarRecepcion,facturar,registrar_cobro:registrarCobro,conciliar:conciliarPedido
+  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar,registrar_cobro:registrarCobro,conciliar:conciliarPedido
 };
 
 async function atender(req,res){
@@ -50,7 +53,14 @@ async function atender(req,res){
     }
     if(!Object.hasOwn(acciones,accion))falla('Acción no reconocida.');
     const args=acciones[accion](req.body||{});
-    const resultado=await conRepo(async repo=>({resultado:await funciones[accion](repo,args),seguimiento:await seguimiento(repo,args.id_pedido)}));
+    // Consulta al proveedor fuera de la transacción de escritura; se revalidan todos los datos al ejecutar.
+    let motor=null;
+    if(accion==='chat_almacen'||accion==='chat_transporte'){
+      const estado=await conRepo(repo=>seguimiento(repo,args.id_pedido),{lectura:true});
+      const p=await interpretarOperativo(accion==='chat_almacen'?'almacen':'transporte',args.mensaje,estado,args.producto_contexto);
+      args.mensaje=p.mensaje;motor=p.motor;
+    }
+    const resultado=await conRepo(async repo=>({resultado:{...await funciones[accion](repo,args),...(motor?{motor}:{})},seguimiento:await seguimiento(repo,args.id_pedido)}));
     respuesta(res,200,{ok:true,...resultado});
   }catch(err){errorJson(res,err);}
 }
