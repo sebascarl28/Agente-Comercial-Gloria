@@ -19,3 +19,14 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 @media(max-width:1200px){.topbar{flex-wrap:wrap;height:auto;min-height:78px;padding:10px 16px}.top-meta{display:flex;margin-left:auto}.top-tabs{margin:0}.sidebar{top:100px}.ef-grid{grid-template-columns:1fr}}
 @media(max-width:900px){.topbar{position:static}.top-tabs{width:auto;flex-wrap:wrap;justify-content:flex-start}.top-meta{margin-left:0;flex-wrap:wrap}.layout{display:block}body.modo-personal .sidebar,.sidebar{position:static;width:100%;height:auto;min-height:0;display:flex;flex-direction:row;flex-wrap:wrap;overflow:visible;padding:8px;gap:4px}.side-link{width:auto;justify-content:flex-start;padding:8px;gap:4px}.side-link span{display:inline;font-size:12px}.side-group{max-width:100%}.side-sub.abierto{flex-direction:row;flex-wrap:wrap;margin:0;padding:3px;border:0}.side-footer,.sidebar-spacer,.ef-nav-label{display:none!important}.ef-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ef-stages{grid-template-columns:repeat(2,minmax(0,1fr))}.rc-grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:550px){.ef-hero{flex-direction:column;align-items:flex-start;padding:16px}.ef-kpi strong{font-size:19px}.ef-panel{padding:12px}.ef-node strong{font-size:10px}.top-meta #dateBadge,.top-meta .user-badge{display:none}.brand{width:auto}.top-tabs{width:100%}body.modo-cliente .top-tabs{display:none}}
+
+/* EF2: puesto de trabajo WMS */
+.ef-warehouse-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start}
+.ef-wms-chat .chat-messages{min-height:280px;max-height:420px;background:#f8f9fb;border-radius:10px;padding:13px}
+.ef-wms-chat .bubble{font-size:13px;max-width:90%}.ef-wms-chat .avatar{background:#f6dfe2;color:#a71523;font-weight:800}
+.ef-shortcuts{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.ef-shortcuts .btn{font-size:11px;padding:8px}
+.ef-racks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:#eef0f3;border:1px solid #dce1e7;border-radius:10px;padding:14px}
+.ef-rack{display:flex;flex-direction:column;gap:9px}.ef-rack>strong{font-size:11px;color:#475569;text-align:center}
+.ef-bin{display:flex;flex-direction:column;text-align:center;background:#fff;border:2px solid #a6b2c0;border-radius:5px;padding:14px 4px;gap:4px;min-height:65px}.ef-bin.allocated{border-color:#16864b;background:#e6f6ec}.ef-bin b{font-size:12px}.ef-bin small{font-size:10px;color:#475569}
+.ef-aisle{background:#303b4a;color:white;letter-spacing:1px;text-align:center;padding:10px;border-radius:7px;margin-top:8px;font-size:10px}
+@media(max-width:1150px){.ef-warehouse-grid{grid-template-columns:1fr}}@media(max-width:550px){.ef-racks{padding:8px;gap:5px}.ef-bin{padding:10px 2px}.ef-bin b{font-size:10px}}

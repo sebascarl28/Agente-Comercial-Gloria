@@ -69,7 +69,7 @@ export function vistaAlmacen(rec,h,n){
 }
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.
-function produccionCalidad(rec,h,n){
+export function produccionCalidad(rec,h,n){
   if(!rec.produccion?.length)return '';
   const pendientes=rec.produccion.filter(p=>p.estado!=='LIBERADA');
   const fechas=pendientes.map(p=>p.fecha_disponibilidad).sort(),desde=fechas[0],hasta=fechas.at(-1);

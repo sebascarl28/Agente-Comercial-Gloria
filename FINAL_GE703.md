@@ -16,3 +16,10 @@ Siguientes fases: chat operativo de almacén con ubicaciones y picking por lote;
 ## Pruebas
 npm test
 npm run check
+
+## Fase 2 — Almacén conversacional
+La vista de almacén ahora usa chat operativo con intérprete guiado, no IA generativa. El plano muestra cuatro posiciones sintéticas conocidas por identificador de lote. La consulta de alternativas lee stock libre vigente y liberado, excluyendo lotes ya reservados al pedido. **No reasigna reservas**, no corrige stock ni confirma cantidades por lote: el avance es acumulado por producto y se guarda en bitácora hasta un cierre explícito. El historial de mensajes de lectura se conserva solo mientras la página permanece abierta; el avance persistente se recupera al recargar. No necesita migración adicional.
+
+Prueba: confirmar pedido normal (ej. 60 cajas evaporada). Personal → Almacén → «¿Dónde está la evaporada?» → «Solo encontré 50 cajas de las 60 solicitadas» → «¿Existe otro lote disponible?» → «Tengo 60 cajas de evaporada en total» → «Ya terminé» → «Confirmar picking». La última cantidad debe corresponder a una confirmación física real en la simulación. El orquestador deriva la tarea de transporte después del cierre, no antes. En el escenario PC4, la evaporada puede tener solo 40 cajas reservadas, por lo que 50 se rechazarán hasta que exista cobertura válida. Si falta producto, registra los totales de cada línea, cierra y revisa la propuesta comercial.
+
+Pendiente: reasignación de lotes, trazabilidad por lote, guía automática, transporte conversacional y pruebas de ejecución independiente. El módulo PC4 anterior se conserva en código para regresión; el nuevo puesto reemplaza su pantalla principal.
