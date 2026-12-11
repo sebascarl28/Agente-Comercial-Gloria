@@ -1,0 +1,20 @@
+// Vista del orquestador: usa exclusivamente el seguimiento de la API.
+export function vistaOrquestador(rec,h){
+  const o=rec.orquestacion;
+  if(!o)return h.head('↔','Centro de orquestación','Coordinación y trazabilidad')+'<div class="notice warn">La API no devolvió la decisión de coordinación. Revisa la versión desplegada.</div>';
+  const c=rec.cifras, esc=h.esc, agentes=['Comercial','Almacén','Transporte','Finanzas','Mantenimiento','Calidad'];
+  const icons=['◉','▦','⇄','▤','⚙','✓'];
+  const node=(a,i)=>'<div class="ef-node '+(o.agente===a?'current':'')+'"><span aria-hidden="true">'+icons[i]+'</span><strong>'+esc(a)+'</strong><small>'+(o.agente===a?'Tarea prioritaria':'Disponible para consulta')+'</small></div>';
+  const kpi=(label,value)=>'<div class="card ef-kpi"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
+  const steps=[['Pedido',c.pedido],['Picking',c.preparado],['Despacho',c.despachado],['Entrega',c.entregado],['Factura',c.facturado]];
+  const stages=steps.map(([n,v])=>'<div class="ef-stage"><div class="ef-stage-track"><i style="width:'+Math.min(100,Math.max(0,100*Number(v)/Math.max(1,c.pedido)))+'%"></i></div><strong>'+esc(n)+'</strong><small>'+esc(v)+' / '+esc(c.pedido)+' cajas</small></div>').join('');
+  const events=(rec.bitacora||[]).slice().reverse().map(b=>'<tr><td>'+esc(b.creado_en?new Date(b.creado_en).toLocaleString('es-PE',{timeZone:'America/Lima'}):b.fecha_sim||'—')+'</td><td>'+esc(b.agente)+'</td><td>'+esc(b.accion)+'</td></tr>').join('');
+  const area={Comercial:'ag_comercial',Almacén:'ag_almacen',Transporte:'ag_transporte',Finanzas:'ag_finanzas',Calidad:'ag_almacen'}[o.agente]||'ag_comercial';
+  return h.head('↔','Centro de orquestación','Estado del pedido y reglas de continuidad')+
+    '<section class="ef-hero"><div><small>GLORIA / OPERACIONES INTEGRADAS</small><h2>Seguimiento del pedido</h2><p>'+esc(rec.cliente?.razon_social||'Cliente del pedido')+' · '+esc(rec.pedido.id_pedido)+'</p></div>'+h.button('Actualizar estado','data-view="ag_orquestador"','outline')+'</section>'+
+    '<div class="ef-kpis">'+kpi('Cajas solicitadas',c.pedido)+kpi('Preparadas',c.preparado)+kpi('Entregadas',c.entregado)+kpi('Saldo por cobrar',h.money(c.saldo_por_cobrar))+'</div>'+
+    '<div class="ef-grid"><section class="card ef-panel"><h2>Coordinación de agentes</h2><div class="ef-network">'+agentes.slice(0,3).map(node).join('')+'<div class="ef-core">ORQUESTADOR<small>Reglas · estados · continuidad</small></div>'+agentes.slice(3).map((a,i)=>node(a,i+3)).join('')+'</div><p class="ef-muted">El agente resaltado tiene la siguiente tarea según el estado real registrado. No representa una llamada ejecutada.</p></section>'+
+    '<section class="card ef-panel"><h2>Decisión de coordinación</h2>'+h.badge(o.codigo,o.requiere_persona?'warn':'neutral')+'<h3>'+esc(o.accion)+'</h3><p>'+esc(o.regla)+'</p><p><b>Responsable:</b> '+esc(o.agente)+'</p>'+(o.vehiculo_sugerido?'<p><b>Vehículo sugerido:</b> '+esc(o.vehiculo_sugerido)+'</p>':'')+'<p><b>Intervención humana:</b> '+(o.requiere_persona?'Necesaria':'Regla automatizable; ejecución manual en esta fase')+'</p>'+h.button('Abrir área responsable','data-view="'+area+'"','primary')+'</section></div>'+
+    '<section class="card ef-panel"><h2>Avance físico y financiero</h2><div class="ef-stages">'+stages+'</div></section>'+
+    '<section class="card ef-panel"><h2>Bitácora registrada</h2><p class="ef-muted">Operaciones efectivamente registradas en la simulación. No se generan eventos ficticios.</p>'+(events?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Registro (Lima)</th><th>Agente</th><th>Acción</th></tr></thead><tbody>'+events+'</tbody></table></div>':'<div class="empty">Aún no hay eventos postpedido registrados.</div>')+'</section>';
+}
