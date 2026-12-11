@@ -20,3 +20,10 @@ test('respaldo Groq al fallar DeepSeek; demora explícita y sin inventar minutos
  assert.equal(validarNormalizacion('transporte','voy con 35 minutos de atraso','Tengo un retraso de 45 minutos',{}),false);
  assert.equal(validarNormalizacion('almacen','hallé 20 cajas de UHT','Encontré 20 cajas de evaporada',{ids:['PRD-001','PRD-002'],producto:'PRD-002'}),false);
 });
+
+test('la IA no reinterpreta incidencias ni ceros ambiguos',async()=>{
+ for(const mensaje of ['¿Hay alguna incidencia de evaporada?','No registres una incidencia de evaporada','0 cajas de evaporada y 20 de fresca','No encontré más']){
+  const r=await interpretarOperativo('almacen',mensaje,rec,null,{env:{DEEPSEEK_API_KEY:'test'},fetch:async()=>{throw Error('No debe llamar a la API');}});
+  assert.equal(r.mensaje,mensaje);assert.equal(r.motor,'reglas_operativas');
+ }
+});
