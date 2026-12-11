@@ -39,13 +39,13 @@ export function mensajeCambioEntrega(rec,h,n){
   const fechas=[...new Set(lineas.map(l=>l.fecha))].sort();
   const porFecha=fechas.map(f=>`${total(lineas.filter(l=>l.fecha===f))} cajas el ${h.fechaLarga(f)}`).join(' y ');
   const detalleFalta=falta.map(l=>`${l.pedido-l.preparado} cajas de ${nom(n,l.id_producto)}`).join(' y ');
-  const faltaTxt=falta.length?`En el almacén solo hay ${rec.cifras.preparado} de las ${rec.cifras.pedido} cajas liberadas. Las ${detalleFalta} llegarán después, por la producción programada. `:'';
+  const faltaTxt='Necesitamos ajustar la programación de su pedido. ';
   let estado='';
   if(s.aceptada_cliente&&s.estado==='PENDIENTE_JEFATURA')estado='Usted ya aceptó. Falta la aprobación de Jefatura Comercial.';
   else if(s.estado==='APROBADA_JEFATURA')estado='Jefatura Comercial ya aprobó el cambio. Falta su aceptación.';
   else estado='Este cambio requiere su aceptación y la aprobación de Jefatura Comercial.';
   const botones=!s.aceptada_cliente?`<div class="chat-actions rc-acc">${h.button('✓ Aceptar',`data-rec="cliente_acepta" data-sol="${h.esc(s.id)}"`,'primary')}${h.button('✕ Rechazar',`data-rec="cliente_rechaza" data-sol="${h.esc(s.id)}"`,'outline')}</div>`:'';
-  return `<div class="chat-row agente rc-msg"><div class="avatar">🤖</div><div class="bubble"><strong>Agente Comercial</strong><br/>${h.esc(faltaTxt)}Le propongo una <b>entrega parcial</b>: ${h.esc(porFecha)}. ${h.esc(estado)}${s.estado==='PENDIENTE_JEFATURA'&&!s.aceptada_cliente?' ¿Acepta?':''}<div class="msg-meta">Mensaje generado por reglas ERP/CRM · decisión humana pendiente</div></div></div>${botones}`;
+  return `<div class="chat-row agente rc-msg"><div class="avatar">🤖</div><div class="bubble"><strong>Agente Comercial</strong><br/>${h.esc(faltaTxt)}Le propongo una <b>entrega parcial</b>: ${h.esc(porFecha)}. ${h.esc(estado)}${s.estado==='PENDIENTE_JEFATURA'&&!s.aceptada_cliente?' ¿Acepta?':''}<div class="msg-meta">Actualización de entrega</div></div></div>${botones}`;
 }
 
 // ---------- Agente de Almacén ----------
@@ -69,7 +69,7 @@ export function vistaAlmacen(rec,h,n){
 }
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.
-function produccionCalidad(rec,h,n){
+export function produccionCalidad(rec,h,n){
   if(!rec.produccion?.length)return '';
   const pendientes=rec.produccion.filter(p=>p.estado!=='LIBERADA');
   const fechas=pendientes.map(p=>p.fecha_disponibilidad).sort(),desde=fechas[0],hasta=fechas.at(-1);
@@ -133,7 +133,7 @@ export function vistaFinanzas(rec,h,n){
   <div class="card rc-strip"><span><b>Total del pedido:</b> ${h.money(rec.pedido.total)} (con IGV)</span><span><b>Pago:</b> ${h.esc(rec.pedido.forma_pago)}</span><span><b>Saldo por cobrar:</b> ${h.money(rec.cifras.saldo_por_cobrar)}</span><span><b>Conciliación:</b> ${h.badge(ct,cc)}</span></div>
   <div class="rc-grid2"><section class="card rc-bloque"><h2>Facturas</h2>${rec.facturas.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>Fecha</th><th>Cajas</th><th>Total con IGV</th><th>Documento</th></tr></thead><tbody>${rec.facturas.map(f=>`<tr><td>${h.esc(f.numero)}</td><td>${h.day(f.fecha)}</td><td>${total(f.lineas)}</td><td>${h.money(f.total)}</td><td>${h.button('Ver documento',`data-doc="factura" data-id="${h.esc(f.id)}"`,'outline')}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3"><b>Total facturado</b></td><td><b>${h.money(rec.facturas.reduce((t,f)=>t+f.total,0))}</b></td><td></td></tr></tfoot></table></div>`:'<div class="card empty">Aún no hay facturas.</div>'}
   <p class="rc-nota">${pendiente.length?`Entregado sin facturar: ${total(pendiente.map(l=>({cajas:l.por_facturar})))} cajas (≈ ${h.money(monto*1.18)} con IGV).`:'No hay cajas entregadas pendientes de facturar.'}</p>
-  <div class="rc-acciones">${h.button('Facturar lo entregado',`data-rec="facturar" ${pendiente.length?'':'disabled'}`,'primary')}${h.button('Conciliar','data-rec="conciliar"','secondary')}</div></section>
+  <div class="rc-acciones">${pendiente.length?h.button('Recuperar facturación pendiente','data-rec="facturar"','outline'):'<span class="ef-muted">Facturación automática al registrar la entrega.</span>'}${h.button('Conciliar','data-rec="conciliar"','secondary')}</div></section>
   <section class="card rc-bloque"><h2>Cuentas por cobrar</h2>${rec.cuentas_por_cobrar.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Monto</th><th>Vence</th><th>Saldo</th><th>Estado</th><th>Cobro</th></tr></thead><tbody>${rec.cuentas_por_cobrar.map(x=>`<tr><td>${h.money(x.monto)}</td><td>${h.day(x.vencimiento)}</td><td>${h.money(x.saldo)}</td><td>${h.badge(x.estado==='COBRADA'?'Cobrada':x.estado==='PARCIAL'?'Parcial':'Pendiente',x.estado==='COBRADA'?'success':'warn')}</td><td>${x.saldo>0?`<input class="rc-num" type="number" min="0.01" max="${x.saldo}" step="0.01" data-cobro="${h.esc(x.id)}" value="${x.saldo}" aria-label="Monto a cobrar"/> ${h.button('Cobrar',`data-rec="cobrar" data-cxc="${h.esc(x.id)}"`,'primary')}`:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Las cuentas por cobrar nacen al emitir cada factura.</div>'}
   <small class="rc-nota">Cobros simulados: no se mueve dinero real. En un pedido a crédito, lo cobrado libera la deuda vigente del cliente.</small></section></div>
   ${c?conciliacionTabla(c,h,n):''}
@@ -195,17 +195,17 @@ export function documento(tipo,id,rec,productos,h){
     const recep=(rec.recepciones||[]).filter(r=>r.id_guia===g.id).at(-1),conformidad=recep?.constancia;
     const filas=g.lineas.map(l=>`<tr><td>${h.esc(nombre(l.id_producto))}</td><td>${h.esc(prod[l.id_producto]?.sku||'—')}</td><td class="n">${l.cajas}</td><td class="n">${prod[l.id_producto]?.unidades_caja?l.cajas*prod[l.id_producto].unidades_caja:'—'}</td></tr>`).join('');
     return {titulo:`Guía de remisión ${g.numero}`,html:`<article class="rc-doc">${cabeceraDoc('GUÍA DE REMISIÓN',g.numero,g.fecha,h)}
-    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Destinatario')}<section class="rc-doc-bloque"><h3>Traslado</h3><p>Motivo: Venta<br/>Pedido: ${h.esc(ref)}<br/>Punto de partida: Almacén Gloria (simulado)<br/>${g.transporte?`Vehículo: ${h.esc(g.transporte.vehiculo_tipo)} · ${h.esc(g.transporte.conductor)}<br/>Ruta: ${h.esc(g.transporte.ruta.origen)} → ${h.esc(g.transporte.ruta.destino)} (≈ ${g.transporte.ruta.distancia_km} km)<br/>Ventana: ${h.esc(g.transporte.ventana)}<br/>Peso y volumen estimados: ${Number(g.transporte.peso_kg).toLocaleString('es-PE')} kg · ${g.transporte.volumen_m3} m³<br/>`:'Transporte: simulado<br/>'}Estado: <b>${g.estado==='ENTREGADA'?'Entregada y recibida por el cliente':'Despachada, pendiente de recepción'}</b></p></section></div>
+    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Destinatario')}<section class="rc-doc-bloque"><h3>Traslado</h3><p>Motivo: Venta<br/>Pedido: ${h.esc(ref)}<br/>Punto de partida: Almacén Gloria (simulado)<br/>${g.transporte?`Vehículo: ${h.esc(g.transporte.vehiculo_tipo)} · ${h.esc(g.transporte.conductor)}<br/>Ruta: ${h.esc(g.transporte.ruta.origen)} → ${h.esc(g.transporte.ruta.destino)} (≈ ${g.transporte.ruta.distancia_km} km)<br/>Ventana: ${h.esc(g.transporte.ventana)}<br/>Peso y volumen estimados: ${Number(g.transporte.peso_kg).toLocaleString('es-PE')} kg · ${g.transporte.volumen_m3} m³<br/>`:'Transporte: simulado<br/>'}Estado: <b>${g.estado==='EMITIDA'?'Emitida por Almacén · pendiente de salida':g.estado==='ENTREGADA'?'Entregada y recibida por el cliente':'Despachada, pendiente de recepción'}</b></p></section></div>
     <table class="rc-doc-tabla"><thead><tr><th>Producto</th><th>SKU</th><th>Cajas</th><th>Unidades</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><td colspan="2"><b>Total</b></td><td class="n"><b>${total(g.lineas)}</b></td><td></td></tr></tfoot></table>
     ${conformidad?`<section class="rc-doc-bloque"><h3>Conformidad del cliente (constancia de entrega)</h3><p>Recibió: <b>${h.esc(conformidad.recibido_por)}</b> · Hora: <b>${h.esc(conformidad.hora)}</b> · Fecha: <b>${h.esc(dmy(recep.fecha))}</b></p></section>`:'<section class="rc-doc-bloque"><h3>Conformidad del cliente</h3><p>Pendiente de constancia de entrega.</p></section>'}
-    ${pie(h,'La guía de remisión es el documento que respalda la salida del almacén. La factura solo puede emitirse por lo recibido con esta guía.')}</article>`};
+    ${pie(h,'Guía de remisión simulada, emitida desde Almacén. No acredita salida ni recepción por sí sola. Sin validez tributaria.')}</article>`};
   }
   if(tipo==='factura'){
     const f=rec.facturas.find(x=>x.id===id);if(!f)return null;
     const cxc=rec.cuentas_por_cobrar.find(c=>c.id_factura===f.id);
     const filas=f.lineas.map(l=>`<tr><td>${h.esc(nombre(l.id_producto))}</td><td class="n">${l.cajas}</td><td class="n">${h.money(l.precio_unitario)}</td><td class="n">${l.descuento_pct?l.descuento_pct+' %':'—'}</td><td class="n">${h.money(l.subtotal)}</td></tr>`).join('');
     return {titulo:`Factura ${f.numero}`,html:`<article class="rc-doc">${cabeceraDoc('FACTURA',f.numero,f.fecha,h)}
-    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Cliente')}<section class="rc-doc-bloque"><h3>Condiciones</h3><p>Pedido: ${h.esc(ref)}<br/>Pago: ${h.esc(rec.pedido.forma_pago)}${cxc?`<br/>Vence: ${h.esc(dmy(cxc.vencimiento))}`:''}<br/>Guías que respaldan la entrega: ${h.esc(rec.guias.map(g=>g.numero).join(', ')||'—')}</p></section></div>
+    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Cliente')}<section class="rc-doc-bloque"><h3>Condiciones</h3><p>Pedido: ${h.esc(ref)}<br/>Pago: ${h.esc(rec.pedido.forma_pago)}${cxc?`<br/>Vence: ${h.esc(dmy(cxc.vencimiento))}`:''}<br/>Guías que respaldan la entrega: ${h.esc(rec.guias.filter(g=>g.estado!=='EMITIDA').map(g=>g.numero).join(', ')||'—')}</p></section></div>
     <table class="rc-doc-tabla"><thead><tr><th>Producto</th><th>Cajas</th><th>Precio por caja</th><th>Desc.</th><th>Importe</th></tr></thead><tbody>${filas}</tbody></table>
     <table class="rc-doc-totales"><tbody><tr><td>Subtotal (sin IGV)</td><td class="n">${h.money(f.subtotal)}</td></tr><tr><td>IGV (18 %)</td><td class="n">${h.money(f.igv)}</td></tr><tr class="t"><td>Total a pagar</td><td class="n">${h.money(f.total)}</td></tr></tbody></table>
     ${pie(h,'Se factura únicamente lo entregado y recibido. Documento sintético: no es un comprobante electrónico con validez tributaria.')}</article>`};
@@ -226,15 +226,15 @@ export function trackerCliente(rec,h){
   const fase=(hecho,total)=>hecho<=0?'pendiente':hecho>=total?'listo':'curso';
   const pasos=[
     {t:'Pedido confirmado',e:'listo',d:`${t} cajas`},
-    {t:'Preparando tu pedido',e:fase(c.preparado,t),d:c.preparado>0?`${c.preparado} de ${t} cajas preparadas`:'Aún no empieza'},
-    {t:'En camino',e:fase(c.despachado,t),d:c.despachado>0?`${c.despachado} de ${t} cajas en camino`:'Aún no sale'},
+    {t:'Preparación',e:c.preparado>=t?'listo':c.despachado>0||c.preparado>0||rec.pedido.estado==='EN_PREPARACION'||rec.bitacora?.some(b=>b.detalle?.tipo==='PICKING_BORRADOR')?'curso':'pendiente',d:c.preparado>=t?'Pedido listo':c.despachado>0?'Preparando entregas restantes':'Coordinando tus productos'},
+    {t:'En camino',e:fase(c.despachado,t),d:c.despachado>0?'Despacho registrado':'Pendiente de salida'},
     {t:'Entregado',e:fase(c.entregado,t),d:c.entregado>0?`${c.entregado} de ${t} cajas recibidas`:'Pendiente de entrega'},
     {t:'Facturado',e:fase(c.facturado,t),d:c.facturado>0?`${c.facturado} de ${t} cajas facturadas`:'Se factura lo entregado'}
   ];
   const prev=rec.promesa_vigente.partes.map(p=>`${p.cajas} cajas el ${h.day(p.fecha)}`).join(' · ');
   return `<section class="card rc-estado" aria-label="Estado de tu pedido"><h2>Estado de tu pedido</h2>
   <p class="rc-prev"><b>Entregas previstas:</b> ${h.esc(prev)}</p>
-  <ol class="rc-pasos-cli">${pasos.map(p=>`<li class="${p.e}"><span class="rc-punto"></span><div><strong>${h.esc(p.t)}</strong><small>${h.esc(p.d)}</small></div></li>`).join('')}</ol></section>`;
+  <ol class="rc-pasos-cli">${pasos.map(p=>`<li class="${p.e}"><span class="rc-punto"></span><div><strong>${h.esc(p.t)}</strong><small>${h.esc(p.d)}</small></div></li>`).join('')}</ol>${rec.facturas.length?`<div class="rc-acciones">${rec.facturas.map(f=>h.button('Ver factura '+h.esc(f.numero),`data-doc="factura" data-id="${h.esc(f.id)}"`,'outline')).join('')}</div>`:''}</section>`;
 }
 
 // ---------- Vista del PERSONAL: seguimiento interno (indicadores, responsables y reglas) ----------

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decidirSiguiente} from '../lib/orquestador.js';
+const caso=(c={},extra={})=>({cifras:{pedido:360,preparado:0,despachado:0,entregado:0,facturado:0,saldo_por_cobrar:0,...c},promesa_vigente:{tipo:'ORIGINAL',partes:[{cajas:360}]},produccion:[],...extra});
+test('pedido aprobado deriva tarea de almacén',()=>assert.equal(decidirSiguiente(caso()).agente,'Almacén'));
+test('picking completo deriva transporte con vehículo',()=>assert.equal(decidirSiguiente(caso({preparado:360},{carga_pendiente:{cajas:360,vehiculo_sugerido:'VEH-02'}})).vehiculo_sugerido,'VEH-02'));
+test('faltante sin autorización requiere comercial',()=>assert.equal(decidirSiguiente(caso({preparado:340},{carga_pendiente:{cajas:340,vehiculo_sugerido:'VEH-02'}})).codigo,'PARCIAL_NO_AUTORIZADA'));
+test('cambio pendiente no activa despacho',()=>assert.equal(decidirSiguiente(caso({preparado:340},{solicitud:{estado:'PENDIENTE_JEFATURA'},carga_pendiente:{cajas:340}})).codigo,'CAMBIO_PENDIENTE'));
+test('salida no activa facturación sin POD',()=>assert.equal(decidirSiguiente(caso({despachado:360})).codigo,'POD_PENDIENTE'));
+test('recepción registrada activa tarea de factura',()=>assert.equal(decidirSiguiente(caso({despachado:360,entregado:360})).codigo,'ENTREGA_REGISTRADA'));
+test('no se presume cobro',()=>assert.equal(decidirSiguiente(caso({despachado:360,entregado:360,facturado:360,saldo_por_cobrar:100},{conciliacion:{estado:'CONCILIADO'}})).codigo,'COBRO_PENDIENTE'));
+test('discrepancia exige persona',()=>assert.equal(decidirSiguiente(caso({},{conciliacion:{estado:'DISCREPANCIA'}})).requiere_persona,true));
+test('caso completo exige conciliación y saldo cero',()=>assert.equal(decidirSiguiente(caso({despachado:360,entregado:360,facturado:360},{conciliacion:{estado:'CONCILIADO'}})).codigo,'CASO_COMPLETO'));
