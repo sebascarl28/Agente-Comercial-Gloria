@@ -3,13 +3,14 @@ import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,revisarIncidenciaPicking} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,revisarIncidenciaPicking,registrarAnticipo} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
 // Solo se aceptan datos de negocio. El actor y el reloj los fija el servidor, no el navegador.
 const comunes=x=>({id_pedido:id(x.id_pedido,'Pedido')});
 const acciones={
+  registrar_anticipo:x=>({...comunes(x),monto:x.monto,referencia:x.referencia}),
   revisar_incidencia:x=>({...comunes(x),id_incidencia:id(x.id_incidencia,'Incidencia'),comentario:x.comentario}),
   finalizar_almacen:x=>comunes(x),
   embalar:x=>({...comunes(x),conforme:x.conforme===true}),
@@ -26,10 +27,11 @@ const acciones={
   despachar:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
   confirmar_recepcion:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),lineas:x.lineas,fecha:x.fecha,recibido_por:x.recibido_por,hora:x.hora}),
   facturar:x=>({...comunes(x),fecha:x.fecha}),
-  registrar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),monto:x.monto,fecha:x.fecha}),
+  registrar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),monto:x.monto,fecha:x.fecha,referencia:x.referencia}),
   conciliar:x=>comunes(x)
 };
 const funciones={
+  registrar_anticipo:registrarAnticipo,
   revisar_incidencia:revisarIncidenciaPicking,
   finalizar_almacen:finalizarAlmacen,
   embalar:confirmarEmbalaje,planificar_transporte:planificarTransporte,salida_guia:salirConGuia,retraso:reportarRetraso,chat_transporte:chatTransporte,

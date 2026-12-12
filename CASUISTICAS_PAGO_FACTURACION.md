@@ -83,3 +83,22 @@ Base tributaria general: Reglamento de Comprobantes de Pago de SUNAT, art. 5 num
 ## 6. Estado actual del proyecto
 
 En la revisión de main (commit 79793e5), el sistema genera factura y CxC cuando se confirma la recepción; el cobro se registra aparte. La facturación existente está basada en cajas entregadas y no contempla documentos por anticipos. Los PR #18 y #19 siguen pendientes de una integración compatible. Este archivo fija los criterios de implementación y no cambia el comportamiento de producción.
+
+
+## 7. Implementación inicial — adelanto negociable
+
+Comercial permite porcentaje entero de 1 a 100; 100 equivale a pago anticipado completo. El 40 es solo un valor inicial editable en el formulario, no una decisión automática del chat. Por ejemplo: “Quiero pagar con anticipo” → “¿Qué porcentaje?” → “25 %”; o “Adelanto del 75 %”. El porcentaje se congela al confirmar el pedido, se calcula sobre el importe total con IGV y genera las filas ANTICIPO_n y SALDO_n. Usa la columna existente porcentaje_anticipo.
+
+**Prueba manual (nueva sesión):** crea 100 cajas de UHT (S/ 7 080, sin descuento) y confirma fechas, dirección, ventana si habilitada, pago y cotización. En Almacén reporta las cajas y confirma preparación/embalaje. Si hay anticipo, el orquestador muestra Finanzas como tarea prioritaria y la salida queda bloqueada. En Finanzas registra referencia de abono única (p. ej. OP-025), importe acordado y confirma. Luego Transporte confirma salida y POD. Finanzas genera solo lo no cubierto, o registra aplicación del anticipo si el tramo ya está totalmente pagado. Comprueba factura, CxC y conciliación. Repite en sesiones distintas:
+
+| Modalidad | Factura por abono | Factura neta al POD | CxC al POD sin otros pagos |
+|---|---:|---:|---:|
+| Crédito | 0 | 7080 | 7080 a 30 días |
+| Contado contra entrega | 0 | 7080 | 7080 al día |
+| Anticipo 20 % | 1416 | 5664 | 5664 |
+| Anticipo 25 % | 1770 | 5310 | 5310 |
+| Anticipo 50 % | 3540 | 3540 | 3540 |
+| Anticipo 75 % | 5310 | 1770 | 1770 |
+| Anticipo 100 % | 7080 | 0 | 0 |
+
+Si el abono es parcial, registra otra referencia hasta completar el requerido. Una referencia repetida para el mismo importe devuelve el resultado anterior; una referencia reutilizada con otro importe se rechaza. Se conserva el historial de CxC pagada con saldo cero. No se mueve dinero ni se emiten CPE reales. Las referencias se controlan por pedido; no son un control bancario global. El estado de aplicación del anticipo no representa una entrega hasta registrar POD. Las pruebas de módulo se encuentran en tests/anticipos_flexibles.test.js. Los PR financieros #18/#19 no se fusionan todavía; se requieren adaptación y revisión independiente.

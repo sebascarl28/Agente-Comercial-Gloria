@@ -16,7 +16,7 @@ const acciones={
   aceptar_entrega:x=>aceptarEntrega(x.id_cotizacion,!!x.aceptar),
   confirmar_direccion:x=>confirmarDireccion(x.id_cotizacion,x.id_direccion),
   confirmar_ventana:x=>confirmarVentana(x.id_cotizacion,x.desde,x.hasta),
-  definir_pago:x=>definirPago(x.id_cotizacion,x.modalidad),
+  definir_pago:x=>definirPago(x.id_cotizacion,x.modalidad,x.porcentaje_anticipo),
   confirmar_pedido:x=>confirmarPedido(x.id_cotizacion),
   detalle_cotizacion:x=>detalleCotizacion(x.id_cotizacion)
 };
