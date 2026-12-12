@@ -26,3 +26,6 @@ Con una CxC abierta, dejar referencia de abono en blanco y pulsar Validar cobro.
 Capturar: los IDs distintos, guía y estado, constancia, bloqueo persistente en Transporte/Finanzas, ausencia de factura y CxC, Orquestador, bitácora con actor de demo/fecha/hora, factura vinculada a POD, conciliación y cobro. Evidencia muestra SHA de Vercel si disponible; si no, consultar commit main. Datos sintéticos, no comprobantes SUNAT. No hay autenticación por persona; actor es el rol simulado.
 ## Pruebas
 `node --test --import ./tests/entorno.mjs tests/caso_s15.test.js` o `npm test`. Incluye normal, excepción, hora/receptor incompleto, abono sin referencia, precarga simulada e idempotencia. No se necesita SQL adicional si el esquema existente está instalado. Las pruebas de memoria y conexión SQL simulada no sustituyen verificar el despliegue con Supabase real.
+
+### Resultado de pruebas
+70/70 pruebas operativas seleccionadas aprobadas en ejecutor JavaScript con repositorio en memoria, incluidas 5 nuevas pruebas S15. La precarga se ejecutó con conexión SQL simulada e inyección del repositorio en memoria; no se verificó SQL contra Supabase real ni la interfaz en navegador. No se emite ningún documento tributario real. Versión publicada: consultar el SHA de main o Evidencia en Vercel.
