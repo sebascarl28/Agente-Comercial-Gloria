@@ -8,7 +8,7 @@ import {respuesta,errorJson,metodo,falla,obligatorio} from '../lib/http.js';
 import {interpretar} from '../lib/ai.js';
 import {avanzarSeleccion} from '../lib/seleccion-productos.js';
 import {interpretarCambio} from '../lib/cambios-conversacion.js';
-import {repartoPorProducto,fechasParcialesPorProducto,pideReparto,separarSolicitudMixta} from '../lib/entregas-conversacion.js';
+import {repartoDosFechas,repartoPorProducto,fechasParcialesPorProducto,pideReparto,separarSolicitudMixta} from '../lib/entregas-conversacion.js';
 import {pideOrientacion,recomendacionProducto,quierePedirLeche} from '../lib/orientacion.js';
 import {atenderFechaRelativa,aclararFechaCantidad,preguntaFechaDisponible,responderFechaDisponible} from '../lib/fechas-conversacion.js';
 import {interpretarPedidoNuevo,hayLineaNoReconocida} from '../lib/interpretacion-pedido.js';
@@ -186,7 +186,11 @@ async function atender(req,res){
    // Horario de recepción: la primera vez el cliente lo dice; después solo confirma el habitual de esa dirección.
    const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?extraerVentana(texto):null;
    const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
-   if(anticipoDicho){
+   const dosFechas=q&&!cerrado?repartoDosFechas(textoCliente,q,estado.hoy):null;
+   if(dosFechas&&!anticipoDicho){
+     if(dosFechas.error)mensaje=dosFechas.error;
+     else {try{const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:dosFechas.partes});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.confirmacion_final;mensaje=r.mensaje;}catch(e){mensaje=e.message+' No modifiqué la propuesta anterior. Indícame otras fechas si deseas.';}}
+   } else if(anticipoDicho){
      if(anticipoDicho.tipo==='consulta')mensaje='Podemos acordar un adelanto de 1 a 100 %. El resto se paga contra entrega. No he modificado tu pedido; si deseas elegirlo, indica un porcentaje concreto.';
      else if(anticipoDicho.tipo==='aclarar'){estado.esperando='PEDIR_ANTICIPO';mensaje='Indica un solo porcentaje de adelanto; calcularé el saldo automáticamente.';}
      else if(anticipoDicho.pct==null){estado.esperando='PEDIR_ANTICIPO';mensaje='¿Qué porcentaje deseas adelantar (1 a 100 %)? Por ejemplo, 20 %, 50 % o 100 % para pagar todo antes del despacho.';}
