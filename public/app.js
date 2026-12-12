@@ -1,10 +1,10 @@
-import {vistaTransporteEF} from './transporte-ui.js?v=ef10';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef11';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef10';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef10';
-import {produccionCalidad} from './recorrido-ui.js?v=ef10';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef11';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef11';
+import {produccionCalidad} from './recorrido-ui.js?v=ef11';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
@@ -25,6 +25,10 @@ function nuevaSesionId(){
   return id;
 }
 const sesionActual=sessionStorage.getItem(DEMO_SESION_KEY)||nuevaSesionId();
+const fechaKey=id=>'gloria_fecha_sim_'+id;
+const fechaReal=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const guardada=sessionStorage.getItem(fechaKey(sesionActual));
+let fechaDemo=!ES_CASO_PC3&&guardada&&guardada>=fechaReal()?guardada:null;
 // Vista del CLIENTE (solo el chat y lo suyo) o del PERSONAL de Gloria (agentes, jefatura, finanzas, evidencia). Es un simulador: no hay inicio de sesión.
 const ROL_KEY='gloria_rol_v1';
 const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vista')||sessionStorage.getItem(ROL_KEY);return r==='personal'?'personal':'cliente';}catch{return 'cliente';}})();
@@ -56,6 +60,7 @@ function toast(mensaje,esError=false){const t=$('#toast');t.textContent=sinCodig
 const pausaMs=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(url,{method='GET',body}={}){
   const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_S15?ESCENARIO:ES_CASO_PC3?'pc3':'normal'};
+  if(fechaDemo&&!ES_CASO_PC3)headers['X-Demo-Date']=fechaDemo;
   const intentos=method==='GET'?2:1;
   for(let i=1;i<=intentos;i++){
     const ctl=new AbortController();const reloj=setTimeout(()=>ctl.abort(),25000);
@@ -196,7 +201,8 @@ function menu(){
   const topActual=['finanzas','jefatura','evidencia'].includes(app.view)?app.view:app.view.startsWith('ag_')?'agentes':'chat';
   $$('[data-top]').forEach(b=>b.classList.toggle('selected',b.dataset.top===topActual));
   $('#subAgentes')?.classList.toggle('abierto',app.view.startsWith('ag_')||$('#subAgentes').classList.contains('abierto'));
-  const corte=ES_CASO_PC3&&app.datos?.escenario_pc3?.fecha_corte;
+  const corte=ES_CASO_PC3?app.datos?.escenario_pc3?.fecha_corte:fechaDemo;
+  const control=$('#demoDateControl'),entrada=$('#demoDate');if(control&&entrada){control.hidden=ES_CASO_PC3||app.rol!=='personal';entrada.min=fechaDemo||app.datos?.fecha_servidor||fechaReal();entrada.value=fechaDemo||app.datos?.fecha_servidor||fechaReal();}
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
   $('#dateBadge').textContent=corte?'Simulación: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(corte+'T12:00:00Z')):new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
 }
@@ -421,9 +427,19 @@ document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
 });
 document.addEventListener('keydown',e=>{if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}});
 document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el||el.disabled)return;
+  if(el.dataset.avanzarFecha!==undefined)return run(async()=>{
+    const nueva=$('#demoDate')?.value,min=fechaDemo||app.datos?.fecha_servidor||fechaReal();
+    if(!nueva||nueva<min)throw Error('Selecciona una fecha igual o posterior a la fecha simulada.');
+    if(nueva===fechaDemo)return;
+    const anterior=fechaDemo;fechaDemo=nueva;
+    try{const d=await api('/api/bootstrap?'+new URLSearchParams({cliente_id:app.clienteId}));if(d.fecha_servidor!==nueva)throw Error('El servidor no confirmó la fecha simulada.');}
+    catch(e){fechaDemo=anterior;render();throw e;}
+    sessionStorage.setItem(fechaKey(app.sesionId),nueva);
+    await cargar({silencioso:true});toast('Fecha de simulación: '+day(nueva)+'. Se conservan los pedidos y las promesas.');
+  });
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();chatsAlmacen.clear();chatsTransporte.clear();
+    app.sesionId=nuevaSesionId();fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();
