@@ -54,3 +54,10 @@ Sin cobros: saldo total S/ 19,540.80. Después de primer cobro validado: S/ 3,25
 - Versión de código: registrar el SHA de main en GitHub junto a capturas, no asumir que una captura es prueba de un despliegue no verificado.
 
 Pruebas automatizadas: `node --test --import ./tests/entorno.mjs tests/escenario2_finanzas.test.js` (o `npm test`). Prueban desde pedido confirmado en repositorio en memoria. Los pasos de comercial/Jefatura, SQL real y navegador son comprobaciones manuales adicionales; el crédito y los pagos son simulados. No hay SUNAT ni validación bancaria real. No se requiere migración nueva; el horario requiere la migración 08 ya existente.
+
+## 7. Resultados técnicos de la revisión
+
+- 68/68 pruebas operativas seleccionadas aprobadas en un ejecutor JavaScript con repositorio en memoria, incluidas las tres pruebas nuevas del escenario 2 (ejecución del bloque operativo; la aserción del reparto se ejecutó por separado).
+- Reparto de Comercial verificado por separado: 250 para 15/12/2026 y 50 para 18/12/2026.
+- Cálculo puro de cotización: total S/ 19,540.80 y margen 16.67 %, mayor al mínimo del 15 %. La aprobación y aceptación humana siguen siendo obligatorias.
+- No se ejecutó el flujo conversacional completo de Comercial/Jefatura contra Supabase ni el navegador. Se recomienda hacer los pasos de este MD en una sesión nueva y capturar la evidencia real del despliegue.
