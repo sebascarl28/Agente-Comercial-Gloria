@@ -19,7 +19,7 @@ import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNeg
 import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
-import {extraerVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
+import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
 import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente} from '../lib/negociacion.js';
 
 let hoyRef=null;
@@ -184,21 +184,25 @@ async function atender(req,res){
    // Una aceptación se interpreta respecto a la pregunta pendiente. Si hay falta de
    // cobertura, nunca se convierte un «sí» genérico en pedido confirmado.
    // Horario de recepción: la primera vez el cliente lo dice; después solo confirma el habitual de esa dirección.
-   const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?extraerVentana(texto):null;
+   const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?interpretarVentana(textoCliente):null;
    const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
    const dosFechas=q&&!cerrado?repartoDosFechas(textoCliente,q,estado.hoy):null;
-   if(dosFechas&&!anticipoDicho){
-     if(dosFechas.error)mensaje=dosFechas.error;
-     else {try{const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:dosFechas.partes});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.confirmacion_final;mensaje=r.mensaje;}catch(e){mensaje=e.message+' No modifiqué la propuesta anterior. Indícame otras fechas si deseas.';}}
+   if(dosFechas){
+     if(dosFechas.error){mensaje=dosFechas.error;delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}
+     else if(dosFechas.aceptar&&!q.entrega_aceptada){const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}
+     else if(dosFechas.aceptar){mensaje='Ya registramos tu aceptación de estas fechas. '+siguienteNatural(q,estado);}
+     else {try{const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:dosFechas.partes});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.confirmacion_final;delete estado.entrega_parcial;mensaje=r.mensaje;}catch(e){if(!Number(e.status)||Number(e.status)>=500)throw e;mensaje=e.message+' No modifiqué la propuesta anterior. Indícame otras fechas si deseas.';delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}}
    } else if(anticipoDicho){
      if(anticipoDicho.tipo==='consulta')mensaje='Podemos acordar un adelanto de 1 a 100 %. El resto se paga contra entrega. No he modificado tu pedido; si deseas elegirlo, indica un porcentaje concreto.';
      else if(anticipoDicho.tipo==='aclarar'){estado.esperando='PEDIR_ANTICIPO';mensaje='Indica un solo porcentaje de adelanto; calcularé el saldo automáticamente.';}
      else if(anticipoDicho.pct==null){estado.esperando='PEDIR_ANTICIPO';mensaje='¿Qué porcentaje deseas adelantar (1 a 100 %)? Por ejemplo, 20 %, 50 % o 100 % para pagar todo antes del despacho.';}
      else {let pct=null;try{pct=porcentajeAnticipo(anticipoDicho.pct);}catch(e){estado.esperando='PEDIR_ANTICIPO';mensaje=e.message;}if(pct!==null){const r=await definirPago(q.id_cotizacion,'ANTICIPO',pct);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}}
+   } else if(ventanaDicha?.error){
+     mensaje=ventanaDicha.error;delete estado.confirmacion_final;estado.esperando='PEDIR_VENTANA';
    } else if(ventanaDicha){
      let valida=null;try{valida=validarVentana(ventanaDicha.desde,ventanaDicha.hasta);}catch(e){mensaje=`${e.message} ¿En qué horario pueden recibir el pedido?`;estado.esperando='PEDIR_VENTANA';}
      if(valida){const r=await confirmarVentana(q.id_cotizacion,valida.desde,valida.hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
-   } else if(q&&!cerrado&&q.direccion_confirmada&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&(esConfirmacionCorta(texto)||d.accion==='SI')){
+   } else if(q&&!cerrado&&q.direccion_confirmada&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&esConfirmacionCorta(textoCliente)){
      const r=await confirmarVentana(q.id_cotizacion,q.ventana_habitual_desde,q.ventana_habitual_hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='CONFIRMAR_VENTANA'&&d.accion==='NO'){
      estado.esperando='PEDIR_VENTANA';mensaje='Entendido. ¿En qué horario pueden recibir el pedido ese día? Por ejemplo, de 9:00 a 13:00.';
