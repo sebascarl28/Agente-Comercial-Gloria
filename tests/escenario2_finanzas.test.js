@@ -62,3 +62,17 @@ test('EF2: Calidad libera segundo tramo y el caso termina con 2 facturas, 2 cobr
  assert.equal((await conciliarPedido(r,h)).estado,'CONCILIADO');s=await estado(r);
  assert.equal(s.cifras.saldo_por_cobrar,0);assert.equal(s.finanzas.cobrado,19540.8);assert.equal(r.inventario.deuda,0);assert.equal(s.orquestacion.codigo,'CASO_COMPLETO');
 });
+
+test('EF2: frases reales de segundo picking, reintentos y total explícito',async()=>{
+ const r=caso(),g=await prepararPrimero(r);await salida(r,g);await recibir(r,g);
+ const m=mensaje=>chatAlmacen(r,{...h,mensaje});
+ await m('ya tengo las 50 cajas');assert.equal((await estado(r)).picking_borrador[0].cajas,250);
+ await liberarProduccion(r,{...h,fecha:f2});
+ await m('total 50 cajas de UHT');assert.equal((await estado(r)).picking_borrador[0].cajas,250);
+ for(const mensaje of ['ya tengo las 50 cajas','Encontré las 50 cajas de leche UHT','Encontré las 50 cajas de UHT de este tramo']){
+  await m(mensaje);assert.equal((await estado(r)).picking_borrador[0].cajas,300);
+ }
+ await finalizarAlmacen(r,h);const s=await estado(r);assert.equal(s.guia_pendiente.lineas[0].cajas,50);
+ await salida(r,s.guia_pendiente);const f=await recibir(r,s.guia_pendiente);
+ assert.equal(f.factura.total,3256.8);assert.equal((await estado(r)).facturas.length,2);
+});
