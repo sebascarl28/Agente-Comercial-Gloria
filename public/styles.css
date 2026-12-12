@@ -9,3 +9,4 @@
 .reloj-sim{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 8px;border:1px dashed #b7791f;border-radius:8px;background:#fffbea;color:#744210}
 .reloj-sim button{font-size:11px;padding:2px 8px;border:1px solid #b7791f;border-radius:6px;background:#fff;color:#744210;cursor:pointer}
 .reloj-sim button:hover{background:#fef3c7}
+.top-meta{flex-wrap:wrap}

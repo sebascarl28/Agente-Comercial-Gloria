@@ -204,7 +204,8 @@ function menu(){
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
   $('#dateBadge').textContent=corte?'Simulación: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(corte+'T12:00:00Z')):new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
   const dias=diasSimulados();$('#relojSim')?.remove();
-  $('#dateBadge').insertAdjacentHTML('afterend',`<span id="relojSim" class="reloj-sim" title="Solo simulación: adelanta la fecha de hoy para probar vencimientos, mora y recordatorios">${dias?`<b>+${dias} d</b> · ${app.datos?.fecha_servidor||''}`:'Reloj real'} <button type="button" data-reloj="1">+1 día</button><button type="button" data-reloj="7">+7 días</button>${dias?'<button type="button" data-reloj="0">Volver a hoy</button>':''}</span>`);
+  $('#dateBadge').insertAdjacentHTML('afterend',`<span id="relojSim" class="reloj-sim" title="Solo simulación: adelanta la fecha de hoy para probar vencimientos y plazos">${dias?`<b>+${dias} d</b>`:'Reloj'} <button type="button" data-reloj="1">+1 día</button><button type="button" data-reloj="7">+7 días</button>${dias?'<button type="button" data-reloj="0">Volver a hoy</button>':''}</span>`);
+  if(dias&&!corte&&app.datos?.fecha_servidor)$('#dateBadge').textContent='Simulada: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(app.datos.fecha_servidor+'T12:00:00Z'));
 }
 async function enviarTransporte(mensaje){
  const p=pedidoActual();if(!p||!app.recorrido)return;
