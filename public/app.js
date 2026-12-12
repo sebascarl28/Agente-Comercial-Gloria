@@ -1,14 +1,15 @@
-import {vistaTransporteEF} from './transporte-ui.js?v=ef9';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef10';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef9';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef9';
-import {produccionCalidad} from './recorrido-ui.js?v=ef9';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef10';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef10';
+import {produccionCalidad} from './recorrido-ui.js?v=ef10';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
 const ES_CASO_PC4=ESCENARIO==='pc4';
+const ES_S15=['s15-normal','s15-excepcion'].includes(ESCENARIO);
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
 const ES_CASO_PC3=ESCENARIO==='pc3'||ES_CASO_PC4;
 const PENDIENTE_MENSAJE_PC3='gloria_demo_pc3_mensaje_pendiente';
@@ -17,7 +18,7 @@ function solicitaCasoPC3(texto=''){
   return /\b(?:caso\s+pc\s*3|escenario\s+pc\s*3|caso\s+del\s+informe)\b/.test(m)
     && /\b(?:quiero|prepara|preparar|iniciar|inicia|simular|mostrar|probar|trabajar|activar)\b/.test(m);
 }
-const DEMO_SESION_KEY=ES_CASO_PC4?'gloria_demo_session_pc4':ES_CASO_PC3?'gloria_demo_session_pc3_informe':'gloria_demo_session_v1';
+const DEMO_SESION_KEY=ES_S15?'gloria_demo_session_'+ESCENARIO:ES_CASO_PC4?'gloria_demo_session_pc4':ES_CASO_PC3?'gloria_demo_session_pc3_informe':'gloria_demo_session_v1';
 function nuevaSesionId(){
   const id=crypto.randomUUID();
   sessionStorage.setItem(DEMO_SESION_KEY,id);
@@ -54,7 +55,7 @@ function toast(mensaje,esError=false){const t=$('#toast');t.textContent=sinCodig
 // para no duplicar mensajes, cotizaciones ni pedidos. Todas tienen un tiempo máximo de espera.
 const pausaMs=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(url,{method='GET',body}={}){
-  const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_CASO_PC3?'pc3':'normal'};
+  const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_S15?ESCENARIO:ES_CASO_PC3?'pc3':'normal'};
   const intentos=method==='GET'?2:1;
   for(let i=1;i<=intentos;i++){
     const ctl=new AbortController();const reloj=setTimeout(()=>ctl.abort(),25000);
@@ -106,8 +107,8 @@ const MENSAJES_REC={
   embalar:()=> 'Embalaje confirmado. Transporte puede planificar la carga.',planificar_transporte:r=>'Almacén emitió '+r.numero+'. Guía disponible para el conductor.',salida_guia:r=>'Salida registrada con '+r.numero+'.',retraso:r=>'ETA actualizada: '+r.transporte.eta_actual,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
-  despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
-  facturar:r=>r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
+  despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.bloqueado?r.mensaje:r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
+  facturar:r=>r.bloqueado?r.mensaje:r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
   registrar_cobro:r=>r.bloqueado?r.mensaje:r.duplicado?'Abono ya registrado.':'Cobro registrado.',responder_cambio_entrega:r=>r.estado==='RECHAZADA_CLIENTE'?'Rechazaste la nueva entrega.':r.estado==='APLICADA'?'Aceptado: ya rige la promesa renegociada.':'Aceptaste la nueva entrega; falta la aprobación de Jefatura Comercial.',
   decidir_cambio_entrega:r=>r.estado==='APLICADA'?'Aprobado: ya rige la promesa renegociada.':r.estado==='APROBADA_JEFATURA'?'Aprobado; falta la aceptación del cliente.':'Cambio de entrega rechazado.'
 };
@@ -134,6 +135,13 @@ async function accionRecorrido(el){
   const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:p.id_pedido,...extra}});
   app.recorrido=d.seguimiento;app.recorridoError=null;
   toast((MENSAJES_REC[accion]||(()=>'Operación registrada.'))(d.resultado),!!d.resultado.bloqueado);
+  await cargar({silencioso:true,recorridoListo:true});
+}
+async function iniciarCasoS15(){
+  const d=await api('/api/recorrido',{method:'POST',body:{accion:'iniciar_caso_s15'}});
+  app.recorrido=d.seguimiento;app.cotizacionId=d.resultado.id_cotizacion;
+  app.rol='personal';app.view='ag_transporte';
+  toast(d.resultado.ya_iniciado?'Caso S15 existente recuperado.':'Caso S15 listo: pedido y guía despachada, falta la recepción.');
   await cargar({silencioso:true,recorridoListo:true});
 }
 async function iniciarCasoPC4(){
@@ -274,11 +282,11 @@ function panelCasoPC3(){
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function fechaLarga(iso){const p=String(iso||'').slice(0,10).split('-').map(Number);return p.length===3&&p[1]?`${p[2]} de ${MESES[p[1]-1]}`:'';}
 function selectorEscenario(){
-  const normal=ES_CASO_PC3?'':' selected';
+  const normal=ES_CASO_PC3||ES_S15?'':' selected';
   const pc3=ES_CASO_PC3&&!ES_CASO_PC4?' selected':'';const pc4=ES_CASO_PC4?' selected':'';
   // Controles de quien presenta la demostración (no forman parte de lo que ve el cliente).
-  const acciones=`<span class="scenario-actions">${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar caso PC4 · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Nueva sesión independiente con los mismos datos originales">↻ Nueva simulación</button></span>`;
-  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${pc3}" href="/?escenario=pc3" ${ES_CASO_PC3&&!ES_CASO_PC4?'aria-current="page"':''}>Caso PC3 · 360 cajas</a><a class="scenario-link${pc4}" href="/?escenario=pc4" ${ES_CASO_PC4?'aria-current="page"':''}>Caso PC4 · 360 cajas</a>${acciones}</div>`;
+  const acciones=`<span class="scenario-actions">${ES_S15&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-s15>▶ Preparar caso S15 · 100 cajas</button>':''}${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar caso PC4 · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Nueva sesión independiente con los mismos datos originales">↻ Nueva simulación</button></span>`;
+  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3&&!ES_S15?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${pc3}" href="/?escenario=pc3" ${ES_CASO_PC3&&!ES_CASO_PC4?'aria-current="page"':''}>Caso PC3 · 360 cajas</a><a class="scenario-link${pc4}" href="/?escenario=pc4" ${ES_CASO_PC4?'aria-current="page"':''}>Caso PC4 · 360 cajas</a><a class="scenario-link${ESCENARIO==='s15-normal'?' selected':''}" href="/?escenario=s15-normal&vista=personal">S15 · Normal</a><a class="scenario-link${ESCENARIO==='s15-excepcion'?' selected':''}" href="/?escenario=s15-excepcion&vista=personal">S15 · Sin aceptación</a>${acciones}</div>${ES_S15?'<div class="notice warn"><b>S15 · '+(ESCENARIO==='s15-normal'?'Caso normal':'Excepción de aceptación')+'</b> · Sesión independiente. Pedido de 100 cajas: S/ 6,000 sin IGV, S/ 7,080 con IGV. '+(pedidoActual()?'Registra la constancia en Transporte; en la excepción deja vacío el nombre y prueba el bloqueo.':'Pulsa Preparar caso S15 para iniciar con guía ya despachada.')+'</div>':''}`;
 }
 // En el caso PC4 el chat va a la izquierda y el seguimiento del pedido a la derecha.
 function chatView(){
@@ -425,6 +433,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   if(el.dataset.doc!==undefined){const d=app.recorrido&&documento(el.dataset.doc,el.dataset.id,app.recorrido,app.datos.productos,hUI);if(!d)return toast('No se encontró el documento.',true);return modal(d.titulo,d.html,button('Imprimir / guardar PDF','data-imprimir','primary'));}
   if(el.dataset.imprimir!==undefined)return window.print();
   if(el.dataset.toggleAgentes!==undefined)return $('#subAgentes')?.classList.toggle('abierto');
+  if(el.dataset.iniciarS15!==undefined)return run(iniciarCasoS15);
   if(el.dataset.iniciarPc4!==undefined)return run(iniciarCasoPC4);
   if(el.dataset.transporteMsg!==undefined)return run(()=>enviarTransporte(el.dataset.transporteMsg));
   if(el.dataset.almacenMsg!==undefined)return run(()=>enviarAlmacen(el.dataset.almacenMsg));
