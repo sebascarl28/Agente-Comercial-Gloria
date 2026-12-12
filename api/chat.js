@@ -188,6 +188,7 @@ async function atender(req,res){
    const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
    if(anticipoDicho){
      if(anticipoDicho.tipo==='consulta')mensaje='Podemos acordar un adelanto de 1 a 100 %. El resto se paga contra entrega. No he modificado tu pedido; si deseas elegirlo, indica un porcentaje concreto.';
+     else if(anticipoDicho.tipo==='aclarar'){estado.esperando='PEDIR_ANTICIPO';mensaje='Indica un solo porcentaje de adelanto; calcularé el saldo automáticamente.';}
      else if(anticipoDicho.pct==null){estado.esperando='PEDIR_ANTICIPO';mensaje='¿Qué porcentaje deseas adelantar (1 a 100 %)? Por ejemplo, 20 %, 50 % o 100 % para pagar todo antes del despacho.';}
      else {let pct=null;try{pct=porcentajeAnticipo(anticipoDicho.pct);}catch(e){estado.esperando='PEDIR_ANTICIPO';mensaje=e.message;}if(pct!==null){const r=await definirPago(q.id_cotizacion,'ANTICIPO',pct);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}}
    } else if(ventanaDicha){

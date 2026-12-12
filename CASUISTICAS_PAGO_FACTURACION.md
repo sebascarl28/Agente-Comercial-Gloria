@@ -1,6 +1,6 @@
 # Casuísticas de pago, facturación y cuentas por cobrar — GE703
 
-**Estado:** especificación funcional propuesta para integrar en la aplicación. No implica que los anticipos, bloqueos de despacho o la facturación por importes ya estén implementados. Datos sintéticos de demostración, sin emisión tributaria ni movimientos bancarios reales.
+**Estado:** implementación inicial de adelantos negociables, facturación neta y bloqueo de salida (sección 7). Las secciones 1–6 conservan la especificación funcional; los componentes no incluidos en la sección 7 siguen pendientes. Datos sintéticos de demostración, sin emisión tributaria ni movimientos bancarios reales.
 
 ## 1. Responsabilidades
 
@@ -63,7 +63,7 @@ Base tributaria general: Reglamento de Comprobantes de Pago de SUNAT, art. 5 num
 7. Estados: mantener entregas físicas independientes de pago, factura y conciliación; una factura anticipada pagada no convierte un pedido en entregado ni permite cerrar operación. La conciliación previa a POD de un anticipo es un estado esperado, no una discrepancia física.
 8. Revisar y portar los PR #18 y #19 en vez de fusionarlos automáticamente: contienen cartera, crédito, abonos, conciliación bancaria y escalamiento, pero parten de una versión anterior de main y su regla “no se factura sin POD” no contempla anticipos. Además, sql/08_finanzas_fase2.sql y sql/08_ventana_recepcion.sql comparten numeración; coordinar orden de migraciones.
 
-## 5. Pruebas de aceptación (pendientes de implementación y ejecución)
+## 5. Criterios de aceptación de la solución completa
 
 | ID | Acción | Resultado esperado |
 |---|---|---|
@@ -80,14 +80,14 @@ Base tributaria general: Reglamento de Comprobantes de Pago de SUNAT, art. 5 num
 | FIN-11 | Conciliar antes de POD con anticipo | No marcar como entregado; anticipo válido pendiente de aplicación |
 | FIN-12 | Excepción de pago al entregar | Conservar POD; generar tarea Finanzas, no inventar cobro ni impedir constancia real |
 
-## 6. Estado actual del proyecto
+## 6. Estado previo a la implementación (histórico)
 
 En la revisión de main (commit 79793e5), el sistema genera factura y CxC cuando se confirma la recepción; el cobro se registra aparte. La facturación existente está basada en cajas entregadas y no contempla documentos por anticipos. Los PR #18 y #19 siguen pendientes de una integración compatible. Este archivo fija los criterios de implementación y no cambia el comportamiento de producción.
 
 
 ## 7. Implementación inicial — adelanto negociable
 
-Comercial permite porcentaje entero de 1 a 100; 100 equivale a pago anticipado completo. El 40 es solo un valor inicial editable en el formulario, no una decisión automática del chat. Por ejemplo: “Quiero pagar con anticipo” → “¿Qué porcentaje?” → “25 %”; o “Adelanto del 75 %”. El porcentaje se congela al confirmar el pedido, se calcula sobre el importe total con IGV y genera las filas ANTICIPO_n y SALDO_n. Usa la columna existente porcentaje_anticipo.
+Comercial permite porcentaje entero de 1 a 100; 100 equivale a pago anticipado completo. El formulario requiere elegir el porcentaje; el chat lo solicita si no se indicó. Por ejemplo: “Quiero pagar con anticipo” → “¿Qué porcentaje?” → “25 %”; o “Adelanto del 75 %”. El porcentaje se congela al confirmar el pedido, se calcula sobre el importe total con IGV y genera las filas ANTICIPO_n y SALDO_n. Usa la columna existente porcentaje_anticipo.
 
 **Prueba manual (nueva sesión):** crea 100 cajas de UHT (S/ 7 080, sin descuento) y confirma fechas, dirección, ventana si habilitada, pago y cotización. En Almacén reporta las cajas y confirma preparación/embalaje. Si hay anticipo, el orquestador muestra Finanzas como tarea prioritaria y la salida queda bloqueada. En Finanzas registra referencia de abono única (p. ej. OP-025), importe acordado y confirma. Luego Transporte confirma salida y POD. Finanzas genera solo lo no cubierto, o registra aplicación del anticipo si el tramo ya está totalmente pagado. Comprueba factura, CxC y conciliación. Repite en sesiones distintas:
 
@@ -102,3 +102,5 @@ Comercial permite porcentaje entero de 1 a 100; 100 equivale a pago anticipado c
 | Anticipo 100 % | 7080 | 0 | 0 |
 
 Si el abono es parcial, registra otra referencia hasta completar el requerido. Una referencia repetida para el mismo importe devuelve el resultado anterior; una referencia reutilizada con otro importe se rechaza. Se conserva el historial de CxC pagada con saldo cero. No se mueve dinero ni se emiten CPE reales. Las referencias se controlan por pedido; no son un control bancario global. El estado de aplicación del anticipo no representa una entrega hasta registrar POD. Las pruebas de módulo se encuentran en tests/anticipos_flexibles.test.js. Los PR financieros #18/#19 no se fusionan todavía; se requieren adaptación y revisión independiente.
+
+**Verificación:** 65/65 pruebas seleccionadas ejecutadas en un entorno JavaScript con repositorio en memoria; 14 son nuevas y cubren anticipo variable, abonos parciales, bloqueo, reintentos, contado/crédito, aplicación en entregas parciales y conciliación. No equivale a ejecutar toda la suite Node ni a verificar Supabase/Vercel en navegador. No requiere un SQL nuevo si el esquema instalado incluye porcentaje_anticipo (sql/01). El pago previo para una condición ya pactada de contado contra entrega o crédito todavía requiere renegociación; no se simula recepción de pago fuera de la modalidad acordada. El POD y su facturación continúan en una transacción; la recuperación independiente ante error de facturación queda pendiente. El cálculo de anticipos aplica importes netos para la demo, sin emitir CPE electrónicos reales.
