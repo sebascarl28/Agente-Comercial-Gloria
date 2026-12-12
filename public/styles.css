@@ -4,3 +4,8 @@
 .scenario-link{display:inline-block;text-decoration:none;color:#1855a7;background:white;border:1px solid #bcd4f8;border-radius:9px;padding:9px 12px;font-weight:700}
 .scenario-link.selected{background:var(--blue);color:white;border-color:var(--blue)}
 .scenario-link:focus-visible{outline:3px solid #85aff3;outline-offset:2px}
+
+/* Reloj simulado (solo demostración) */
+.reloj-sim{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 8px;border:1px dashed #b7791f;border-radius:8px;background:#fffbea;color:#744210}
+.reloj-sim button{font-size:11px;padding:2px 8px;border:1px solid #b7791f;border-radius:6px;background:#fff;color:#744210;cursor:pointer}
+.reloj-sim button:hover{background:#fef3c7}

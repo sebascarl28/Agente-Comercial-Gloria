@@ -238,3 +238,12 @@ Siguen vigentes `dias_mora_suspension` = 30, `prorroga_max_dias` = 15 y `ajuste_
 **Eventos activados:** PROMESA_PAGO, MORA_DETECTADA, ALERTA_CAJA, RECORDATORIO_COBRO y EXTRACTO_BANCARIO. Quedan solo declarados los de la Fase 3: FACTURA_PROVEEDOR, RECEPCION_ACEPTADA y SOLICITUD_GASTO.
 
 **Pruebas:** `tests/fin_cartera.test.js` y `tests/fin_banco_caja.test.js`, con los ejemplos de S13 (FV de S/ 900 que queda en S/ 300 con 1 día vencido; banco S/ 62 000 frente a ERP S/ 62 360) y el de S14 (pago el día 45, que mueve la proyección y no la contabilidad).
+
+## 11. Reloj simulado (adelantar la fecha «de hoy» solo en la simulación)
+
+Para probar casos que dependen del paso del tiempo (vencimiento de facturas, mora, recordatorios, prórrogas, vigencia de ofertas de 48 h, alerta de 24 h sin factura) sin esperar días reales:
+
+- **Cómo se usa:** en la cabecera, junto a la fecha, aparecen **+1 día**, **+7 días** y **Volver a hoy**. Se pueden pulsar varias veces (tope 365 días).
+- **Cómo funciona:** el navegador guarda los días por simulación y los envía en la cabecera `X-Demo-Dias`; `enSimulacion` (lib/db.js) los aplica con `lib/reloj.js` (AsyncLocalStorage, igual que la sesión demo). `fechaLimaHoy()` suma el desfase (también sobre la fecha de corte del caso PC3) y `ahoraSimulado()` lo aplica a los instantes (48 h, 24 h).
+- **Alcance:** solo adelanta (no hay desfase negativo). No toca la base de datos ni la hora real de auditoría (`creado_en`), de modo que la bitácora conserva cuándo ocurrió cada cosa realmente. Sin cabecera no hay desfase: producción no cambia.
+- **Límite conocido:** los textos que el servidor ya calculó con SQL `now()` (no con `fechaLimaHoy()`) siguen usando la hora real.
