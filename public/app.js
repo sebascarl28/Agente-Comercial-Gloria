@@ -54,8 +54,12 @@ function toast(mensaje,esError=false){const t=$('#toast');t.textContent=sinCodig
 // Las lecturas (GET) se reintentan una vez ante un corte transitorio; las escrituras (POST) NO,
 // para no duplicar mensajes, cotizaciones ni pedidos. Todas tienen un tiempo máximo de espera.
 const pausaMs=ms=>new Promise(r=>setTimeout(r,ms));
+// Reloj simulado: días que se «adelanta» la fecha de hoy en ESTA simulación (solo en este navegador/sesión; 0 = fecha real).
+const claveDias=()=>'gloria_dias_'+app.sesionId;
+function diasSimulados(){const n=Number(localStorage.getItem(claveDias()));return Number.isFinite(n)&&n>0?Math.min(Math.floor(n),365):0;}
+async function moverReloj(delta){const n=delta===0?0:Math.min(365,diasSimulados()+delta);localStorage.setItem(claveDias(),String(n));toast(n?`Fecha simulada: hoy + ${n} día(s).`:'Reloj de vuelta a la fecha real.');await cargar({silencioso:true});}
 async function api(url,{method='GET',body}={}){
-  const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_S15?ESCENARIO:ES_CASO_PC3?'pc3':'normal'};
+  const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_S15?ESCENARIO:ES_CASO_PC3?'pc3':'normal','X-Demo-Dias':String(diasSimulados())};
   const intentos=method==='GET'?2:1;
   for(let i=1;i<=intentos;i++){
     const ctl=new AbortController();const reloj=setTimeout(()=>ctl.abort(),25000);
@@ -199,6 +203,8 @@ function menu(){
   const corte=ES_CASO_PC3&&app.datos?.escenario_pc3?.fecha_corte;
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
   $('#dateBadge').textContent=corte?'Simulación: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(corte+'T12:00:00Z')):new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
+  const dias=diasSimulados();$('#relojSim')?.remove();
+  $('#dateBadge').insertAdjacentHTML('afterend',`<span id="relojSim" class="reloj-sim" title="Solo simulación: adelanta la fecha de hoy para probar vencimientos, mora y recordatorios">${dias?`<b>+${dias} d</b> · ${app.datos?.fecha_servidor||''}`:'Reloj real'} <button type="button" data-reloj="1">+1 día</button><button type="button" data-reloj="7">+7 días</button>${dias?'<button type="button" data-reloj="0">Volver a hoy</button>':''}</span>`);
 }
 async function enviarTransporte(mensaje){
  const p=pedidoActual();if(!p||!app.recorrido)return;
@@ -421,6 +427,7 @@ document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
 });
 document.addEventListener('keydown',e=>{if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}});
 document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el||el.disabled)return;
+  if(el.dataset.reloj!==undefined){moverReloj(Number(el.dataset.reloj));return;}
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
     app.sesionId=nuevaSesionId();chatsAlmacen.clear();chatsTransporte.clear();
