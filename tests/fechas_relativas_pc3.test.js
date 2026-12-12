@@ -80,22 +80,24 @@ test('En el modo PC3 hay un botón que inicia el caso con un solo clic',()=>{
   assert.match(ui,/data-chat-suggest="Quiero preparar el caso PC3 del informe"/);
 });
 
-test('El caso PC3 se ubica en el mes siguiente: primer viernes hábil desde el día 10',()=>{
-  assert.equal(corteSimulacionPC3('2026-11-20'),'2026-12-11');
-  assert.equal(corteSimulacionPC3('2026-12-12'),'2027-01-15','en diciembre pasa a enero (el primer viernes desde el 10 es el 15)');
-  assert.equal(corteSimulacionPC3('2026-11-01'),'2026-12-11');
+test('El caso PC3 toma como «hoy» la fecha real, sin desplazarla a otro mes',()=>{
+  assert.equal(corteSimulacionPC3('2026-12-12'),'2026-12-12','hoy real = día de corte (antes pasaba al 15 de enero de 2027)');
+  assert.equal(corteSimulacionPC3('2026-11-20'),'2026-11-20');
+  assert.equal(corteSimulacionPC3('2027-01-03'),'2027-01-03');
+  assert.throws(()=>corteSimulacionPC3('12/12/2026'));
   const f=fechasEscenarioPC3('2026-12-11');
   assert.deepEqual([f.primera,f.segunda,f.uhtProd,f.uhtDisp],['2026-12-14','2026-12-15','2026-12-16','2026-12-17']);
+  const hoy=fechasEscenarioPC3('2026-12-12');
+  assert.deepEqual([hoy.primera,hoy.segunda,hoy.uhtProd,hoy.uhtDisp],['2026-12-15','2026-12-16','2026-12-17','2026-12-18'],'sábado 12/12: la primera entrega cae el martes 15 (el lunes 14 sería +2 días)');
 });
-test('Las fechas del caso nunca caen en fin de semana ni en feriado, cualquiera sea el día real (2026-2028)',()=>{
+test('Las entregas del caso nunca caen en fin de semana ni en feriado, cualquiera sea el día real (2026-2028)',()=>{
   for(let dia=0;dia<1100;dia++){
     const real=new Date(Date.UTC(2026,0,1+dia,12)).toISOString().slice(0,10);
     const corte=corteSimulacionPC3(real);
-    assert.ok(corte>real&&corte.slice(0,7)>real.slice(0,7),`${real}: el corte ${corte} debe estar en un mes posterior`);
-    assert.equal(diaSemana(corte),5,`${real}: la parada ${corte} debe ser viernes, como en el informe`);
-    assert.equal(diaSemana(fechasEscenarioPC3(corte).primera),1,`${real}: la primera entrega debe ser lunes`);
+    assert.equal(corte,real,`${real}: el corte debe ser hoy`);
     const f=fechasEscenarioPC3(corte);
-    for(const [nombre,fecha] of Object.entries({corte,primera:f.primera,segunda:f.segunda,uhtProd:f.uhtProd,uhtDisp:f.uhtDisp})){
+    assert.ok(f.primera>corte,`${real}: la primera entrega ${f.primera} debe ser posterior al corte`);
+    for(const [nombre,fecha] of Object.entries({primera:f.primera,segunda:f.segunda,uhtProd:f.uhtProd,uhtDisp:f.uhtDisp})){
       assert.ok(![0,6].includes(diaSemana(fecha)),`${real}: ${nombre}=${fecha} cae en fin de semana`);
       assert.equal(esFeriadoPE(fecha),false,`${real}: ${nombre}=${fecha} es feriado`);
     }
