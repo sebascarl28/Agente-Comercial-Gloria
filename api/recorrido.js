@@ -2,6 +2,7 @@ import {interpretarOperativo} from '../lib/ia-operativa.js';
 import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
+import {iniciarCasoS15} from '../lib/caso-s15.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
 import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
 
@@ -51,6 +52,11 @@ async function atender(req,res){
     }
     const accion=req.body?.accion;
     // Botón «Iniciar caso PC4»: deja listo el pedido de 360 cajas ya confirmado (idempotente).
+    if(accion==='iniciar_caso_s15'){
+      const modo=req.headers['x-demo-scenario'];if(!['s15-normal','s15-excepcion'].includes(modo))falla('Abre un ambiente S15 independiente.');
+      const caso=await iniciarCasoS15(modo);
+      return respuesta(res,200,{ok:true,resultado:caso,seguimiento:await conRepo(repo=>seguimiento(repo,caso.id_pedido),{lectura:true})});
+    }
     if(accion==='iniciar_caso_pc4'){
       const caso=await iniciarCasoPC4();
       return respuesta(res,200,{ok:true,resultado:caso,seguimiento:await conRepo(repo=>seguimiento(repo,caso.id_pedido),{lectura:true})});
