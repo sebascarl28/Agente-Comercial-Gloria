@@ -40,3 +40,15 @@ test('ventanas negadas, alternativas, inválidas o cantidades no se confirman',(
  assert.deepEqual(interpretarVentana('de 9 a 1 pm'),{desde:'09:00',hasta:'13:00'});
  assert.equal(extraerVentana('de 9 a 123'),null);
 });
+
+test('día de la semana junto a fecha no se interpreta como tramo adicional',()=>{
+ assert.equal(repartoDosFechas('Quiero recibir el martes 15 de diciembre',q,h),null);
+ const x=repartoDosFechas('250 cajas el martes 15 de diciembre y 50 cajas el viernes 18 de diciembre',q,h);
+ assert.deepEqual(x.partes.map(f=>f.fecha),['2026-12-15','2026-12-18']);
+ assert.ok(repartoDosFechas('250 cajas el lunes 15 de diciembre y 50 el viernes 18 de diciembre',q,h).error);
+ assert.ok(repartoDosFechas('−250 cajas el 15 y 50 el 18',q,h).error);
+});
+test('aceptación de fechas no admite producto diferente aunque coincida la cantidad',()=>{
+ assert.equal(aceptaRepartoPropuesto('Acepto 250 cajas de evaporada el 15 de diciembre y 50 cajas UHT el 18 de diciembre',q.entregas),false);
+ assert.equal(aceptaRepartoPropuesto('Acepto 250 cajas UHT el 15 de diciembre y 50 cajas UHT el 18 de diciembre',q.entregas),true);
+});

@@ -32,3 +32,5 @@ Fecha de referencia: 12/12/2026. Usar una cotización no confirmada. Los resulta
 5. Confirmar un caso normal y seguir Almacén, Transporte y Finanzas para comprobar que no hay regresión.
 
 Pruebas automatizadas: `node --test --import ./tests/entorno.mjs tests/robustez_comercial.test.js` (o `npm test`). Alcance: reglas deterministas y revalidación de negocio ya existente. No representa un ensayo exhaustivo de lenguaje natural, producción ni base de datos.
+
+Pruebas adicionales: día de semana junto a fecha (martes 15 de diciembre), cantidades con signo menos Unicode, aceptación que nombra una leche distinta de la cotizada. Una aceptación agregada PC3 continúa disponible si no contradice el producto expresamente nombrado.
