@@ -1,10 +1,10 @@
-import {vistaTransporteEF} from './transporte-ui.js?v=ef5';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef7';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef5';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef6';
-import {produccionCalidad} from './recorrido-ui.js?v=ef5';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef7';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef7';
+import {produccionCalidad} from './recorrido-ui.js?v=ef7';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');

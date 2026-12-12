@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planHorario,leerVentana,ventanaValida,ventanaDePedido,VENTANAS} from '../lib/transporte.js';
-import {prepararPedido,despachar} from '../lib/recorrido.js';
+import {prepararPedido,despachar,confirmarEmbalaje,planificarTransporte,salirConGuia,seguimiento} from '../lib/recorrido.js';
 import {repoMemoria} from './repo_memoria.mjs';
 
 const VIE='2026-12-11',LUN='2026-12-14',ID='ped-v';
@@ -28,9 +28,11 @@ test('Con ventana del cliente, la salida se programa para llegar al abrir su ven
   const h=planHorario('09:00–13:00',undefined,55,{delCliente:true});
   assert.equal(h.hora_salida,'08:05');assert.equal(h.eta_prevista,'09:00');
 });
-test('Sin salir antes de las 06:00: una ventana muy temprana llega unos minutos después de abrir',()=>{
+test('Sin salir antes de las 06:00 y sin llegar antes de las 08:00',()=>{
   const h=planHorario('06:00–08:00',undefined,55,{delCliente:true});
-  assert.equal(h.hora_salida,'06:00');assert.equal(h.eta_prevista,'06:55');
+  assert.equal(h.hora_salida,'07:05');assert.equal(h.eta_prevista,'08:00');
+  assert.throws(()=>planHorario('06:00–10:00','05:55',55,{delCliente:true}),/antes de las 06:00/);
+  assert.throws(()=>planHorario('06:00–10:00','06:00',55,{delCliente:true}),/no cumple la ventana/);
 });
 test('Si la llegada no cabe en la ventana del cliente, se explica y se pide coordinar con él',()=>{
   assert.throws(()=>planHorario('06:00–06:30',undefined,55,{delCliente:true}),/no cumple la ventana de recepción 06:00–06:30 que indicó el cliente/);
@@ -62,4 +64,14 @@ test('Sin ventana del cliente, Transporte usa la suya como antes',async()=>{
   await prepararPedido(repo,h);
   const guia=await despachar(repo,{...h,ventana:'12:00–16:00'});
   assert.equal(guia.transporte.ventana,'12:00–16:00');
+});
+
+test('El flujo activo emite guía con ventana fija antes de la salida y conserva horario al despachar',async()=>{
+ const repo=repoCon({ventana_desde:'09:00',ventana_hasta:'13:00'}),a={id_pedido:ID,hoy:VIE};
+ await prepararPedido(repo,a);await confirmarEmbalaje(repo,{...a,conforme:true});
+ await assert.rejects(()=>planificarTransporte(repo,{...a,ventana:'12:00–16:00'}),/El cliente solo puede recibir/);
+ const g=await planificarTransporte(repo,a);
+ assert.equal(g.estado,'EMITIDA');assert.equal(g.transporte.ventana,'09:00–13:00');assert.equal(g.transporte.hora_salida,'08:05');assert.equal(g.transporte.eta_prevista,'09:00');
+ assert.equal((await seguimiento(repo,ID,a)).cifras.despachado,0);
+ const salida=await salirConGuia(repo,{...a,id_guia:g.id});assert.equal(salida.transporte.ventana,'09:00–13:00');assert.equal(salida.transporte.eta_prevista,'09:00');
 });

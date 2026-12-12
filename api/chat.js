@@ -183,11 +183,11 @@ async function atender(req,res){
    // Una aceptación se interpreta respecto a la pregunta pendiente. Si hay falta de
    // cobertura, nunca se convierte un «sí» genérico en pedido confirmado.
    // Horario de recepción: la primera vez el cliente lo dice; después solo confirma el habitual de esa dirección.
-   const ventanaDicha=q&&!cerrado&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?extraerVentana(texto):null;
+   const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?extraerVentana(texto):null;
    if(ventanaDicha){
      let valida=null;try{valida=validarVentana(ventanaDicha.desde,ventanaDicha.hasta);}catch(e){mensaje=`${e.message} ¿En qué horario pueden recibir el pedido?`;estado.esperando='PEDIR_VENTANA';}
      if(valida){const r=await confirmarVentana(q.id_cotizacion,valida.desde,valida.hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
-   } else if(q&&!cerrado&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&(esConfirmacionCorta(texto)||d.accion==='SI')){
+   } else if(q&&!cerrado&&q.direccion_confirmada&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&(esConfirmacionCorta(texto)||d.accion==='SI')){
      const r=await confirmarVentana(q.id_cotizacion,q.ventana_habitual_desde,q.ventana_habitual_hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='CONFIRMAR_VENTANA'&&d.accion==='NO'){
      estado.esperando='PEDIR_VENTANA';mensaje='Entendido. ¿En qué horario pueden recibir el pedido ese día? Por ejemplo, de 9:00 a 13:00.';
