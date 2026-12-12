@@ -18,6 +18,7 @@ import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
 import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
+import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {extraerVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
 import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente} from '../lib/negociacion.js';
 
@@ -35,7 +36,7 @@ function resumenPedidoConversado(q){
   if(!q||q.estado!=='CONFIRMADA')return '';
   const cajas=(q.items||[]).reduce((n,x)=>n+Number(x.cantidad||0),0);
   const lineas=(q.items||[]).map(x=>`${x.cantidad} cajas de ${x.producto_nombre}`).join(', ');
-  const pagos={CONTADO:'al contado',CREDITO:'con crédito aprobado',ANTICIPO:'con adelanto del 40 %'};
+  const pagos={CONTADO:'al contado',CREDITO:'con crédito aprobado',ANTICIPO:'con adelanto del '+Number(q.porcentaje_anticipo??40)+' %'};
   const entregas=(q.entregas||[]).map(x=>`${x.cajas} de ${nombres[x.id_producto]||'leche'} para el ${fecha(x.fecha)}${x.origen==='PRODUCCION'?' (sujetas a producción y a la liberación de Calidad)':''}`).join('; ');
   const dinero=n=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(n||0));
   const total=dinero(q.calculo?.total??q.total);
@@ -92,7 +93,7 @@ function siguienteNatural(q,estado){
   if(aprobacion){estado.esperando=aprobacion.estado==='OFERTADO'?'ACEPTAR_DESCUENTO':'ESPERAR_JEFATURA';return siguientePaso(q);}
   if(!q.entregas?.length){estado.esperando='ELEGIR_ENTREGA';return propuesta(q,estado);}
   if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${q.entregas.map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; quedará sujeta a la confirmación del despacho y, en lo que viene de producción, a la liberación de Calidad. ¿Aceptas estas fechas?`;}
-  if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del 40 % y el resto contra entrega?';}
+  if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
   if(!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
   if(!q.direccion_confirmada){
     if(estado.direccion_borrador?.direccion && estado.direccion_borrador?.distrito){
@@ -184,7 +185,13 @@ async function atender(req,res){
    // cobertura, nunca se convierte un «sí» genérico en pedido confirmado.
    // Horario de recepción: la primera vez el cliente lo dice; después solo confirma el habitual de esa dirección.
    const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?extraerVentana(texto):null;
-   if(ventanaDicha){
+   const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
+   if(anticipoDicho){
+     if(anticipoDicho.tipo==='consulta')mensaje='Podemos acordar un adelanto de 1 a 100 %. El resto se paga contra entrega. No he modificado tu pedido; si deseas elegirlo, indica un porcentaje concreto.';
+     else if(anticipoDicho.tipo==='aclarar'){estado.esperando='PEDIR_ANTICIPO';mensaje='Indica un solo porcentaje de adelanto; calcularé el saldo automáticamente.';}
+     else if(anticipoDicho.pct==null){estado.esperando='PEDIR_ANTICIPO';mensaje='¿Qué porcentaje deseas adelantar (1 a 100 %)? Por ejemplo, 20 %, 50 % o 100 % para pagar todo antes del despacho.';}
+     else {let pct=null;try{pct=porcentajeAnticipo(anticipoDicho.pct);}catch(e){estado.esperando='PEDIR_ANTICIPO';mensaje=e.message;}if(pct!==null){const r=await definirPago(q.id_cotizacion,'ANTICIPO',pct);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}}
+   } else if(ventanaDicha){
      let valida=null;try{valida=validarVentana(ventanaDicha.desde,ventanaDicha.hasta);}catch(e){mensaje=`${e.message} ¿En qué horario pueden recibir el pedido?`;estado.esperando='PEDIR_VENTANA';}
      if(valida){const r=await confirmarVentana(q.id_cotizacion,valida.desde,valida.hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
    } else if(q&&!cerrado&&q.direccion_confirmada&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&(esConfirmacionCorta(texto)||d.accion==='SI')){
@@ -602,7 +609,8 @@ async function atender(req,res){
      else {const pct=d.descuentoPct;delete estado.descuento_por_renovar;const r=await solicitarDescuento(q.id_cotizacion,pct);q=r.cotizacion;estado.descuento_consultado=true;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
    } else if(d.accion==='PAGO'){
      if(!q){mensaje='Primero necesitamos preparar la cotización con producto y cantidad.';}
-     else if(!d.pago){estado.esperando='ELEGIR_PAGO';mensaje='¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del 40 % y el resto contra entrega?';}
+     else if(!d.pago){estado.esperando='ELEGIR_PAGO';mensaje='¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
+     else if(d.pago==='ANTICIPO'){estado.esperando='PEDIR_ANTICIPO';mensaje='¿Qué porcentaje deseas adelantar (1 a 100 %)?';}
      else {
        const r=await definirPago(q.id_cotizacion,d.pago);q=r.cotizacion;mensaje=r.mensaje;
        if(d.direccion){

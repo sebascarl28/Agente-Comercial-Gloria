@@ -1,10 +1,10 @@
-import {vistaTransporteEF} from './transporte-ui.js?v=ef7';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef8';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef7';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef7';
-import {produccionCalidad} from './recorrido-ui.js?v=ef7';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef8';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef8';
+import {produccionCalidad} from './recorrido-ui.js?v=ef8';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
@@ -100,13 +100,14 @@ function recorridoView(v){
   return {ag_orquestador:vistaOrquestador,ag_comercial:vistaSeguimientoPersonal,ag_almacen:vistaAlmacen,ag_transporte:vistaTransporte,ag_finanzas:vistaFinanzas,evidencia:vistaEvidencia}[v](app.recorrido,hUI,n);
 }
 const MENSAJES_REC={
+  registrar_anticipo:r=>r.duplicado?'Abono ya registrado.':'Adelanto validado. Factura '+r.factura.numero+' emitida por '+money(r.factura.total)+'.',
   revisar_incidencia:()=> 'Revisión registrada. No se modificó el inventario ni la promesa de entrega.',
   finalizar_almacen:r=>r.mensaje,
   embalar:()=> 'Embalaje confirmado. Transporte puede planificar la carga.',planificar_transporte:r=>'Almacén emitió '+r.numero+'. Guía disponible para el conductor.',salida_guia:r=>'Salida registrada con '+r.numero+'.',retraso:r=>'ETA actualizada: '+r.transporte.eta_actual,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
-  facturar:r=>`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`,conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
+  facturar:r=>r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
   registrar_cobro:()=>'Cobro registrado.',responder_cambio_entrega:r=>r.estado==='RECHAZADA_CLIENTE'?'Rechazaste la nueva entrega.':r.estado==='APLICADA'?'Aceptado: ya rige la promesa renegociada.':'Aceptaste la nueva entrega; falta la aprobación de Jefatura Comercial.',
   decidir_cambio_entrega:r=>r.estado==='APLICADA'?'Aprobado: ya rige la promesa renegociada.':r.estado==='APROBADA_JEFATURA'?'Aprobado; falta la aceptación del cliente.':'Cambio de entrega rechazado.'
 };
@@ -114,6 +115,7 @@ async function accionRecorrido(el){
   const p=pedidoActual();if(!p)return toast('Primero confirma un pedido.',true);
   const sol=el.dataset.sol,comentario=$('[data-cambio-comentario]')?.value||'';
   const acciones={
+    registrar_anticipo:['registrar_anticipo',{monto:Number($('#anticipoMonto')?.value),referencia:$('#anticipoReferencia')?.value||''}],
     revisar_incidencia:['revisar_incidencia',{id_incidencia:el.dataset.incidencia,comentario:$(`[data-revision-incidencia="${el.dataset.incidencia}"]`)?.value||''}],
     finalizar_almacen:['finalizar_almacen',{}],
     embalar:['embalar',{conforme:$('#embalajeConforme')?.checked===true}],
@@ -123,7 +125,7 @@ async function accionRecorrido(el){
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],
-    cobrar:['registrar_cobro',{id_cxc:el.dataset.cxc,monto:Number($(`[data-cobro="${el.dataset.cxc}"]`)?.value)}],
+    cobrar:['registrar_cobro',{id_cxc:el.dataset.cxc,monto:Number($(`[data-cobro="${el.dataset.cxc}"]`)?.value),referencia:$(`[data-cobro-ref="${el.dataset.cxc}"]`)?.value||''}],
     cliente_acepta:['responder_cambio_entrega',{id_solicitud:sol,aceptar:true}],cliente_rechaza:['responder_cambio_entrega',{id_solicitud:sol,aceptar:false}],
     jefatura_aprueba:['decidir_cambio_entrega',{id_solicitud:sol,decision:'APROBAR',comentario}],jefatura_rechaza:['decidir_cambio_entrega',{id_solicitud:sol,decision:'RECHAZAR',comentario}]
   };
@@ -245,7 +247,7 @@ function sugerenciasDelMomento(q){
   if(espera==='ESPERAR_JEFATURA')return [['Estado de descuento','¿Ya respondió Jefatura?'],['Revisar cotización','¿Cómo va mi cotización?']];
   if(espera==='ACEPTAR_DIRECCION_NUEVA'||espera==='CONFIRMAR_DIRECCION')return [['Confirmar dirección','Sí'],['Cambiar dirección','Quiero cambiar la dirección']];
   if(espera==='ACEPTAR_ENTREGA')return [['Aceptar entregas','Acepto la entrega'],['Quiero otra fecha','Quiero cambiar la fecha'],['Todo junto','Prefiero todo junto']];
-  if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Anticipo 40 %','Quiero pagar con anticipo']];
+  if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo'],['Pago anticipado 100 %','Contado anticipado']];
   if(espera==='DESCUENTO_OPCIONAL'||espera==='PEDIR_DESCUENTO')return [['Sin descuento','Sin descuento'],['Solicitar 5 %','Quiero 5% de descuento'],['Solicitar 8 %','Quiero 8% de descuento']];
   if(espera==='CONFIRMAR_PEDIDO'&&mostrarResumenFinal(q))return [['Confirmar pedido','Sí'],['Cambiar algo','Quiero modificar mi cotización']];
   if(espera==='ACLARAR_FECHA')return [['Vencimiento','Fecha de vencimiento'],['Entrega','Fecha de entrega']];
@@ -253,7 +255,7 @@ function sugerenciasDelMomento(q){
   if(!q)return [['Ver tipos de leche','¿Qué leches tienes?'],['Consultar stock','¿Qué stock tienes de leche UHT?'],['Cotizar leche fresca','Quiero cotizar leche fresca']];
   if(!q.entregas?.length)return [['Añadir otra leche','¿Puedo añadir otro producto?'],['Modificar cantidades','Quiero modificar'],['¿Qué stock hay?','¿Qué stock tienes del producto?'],['Negociar entrega','Quiero acordar una fecha de entrega']];
   if(!q.entrega_aceptada)return [['Aceptar propuesta','Acepto la entrega'],['Cambiar fechas','Quiero cambiar las fechas']];
-  if(q.forma_pago==='SIN_DEFINIR')return [['Con mi crédito','Quiero pagar con el crédito aprobado'],['Pago contado','Quiero pagar al contado']];
+  if(q.forma_pago==='SIN_DEFINIR')return [['Con mi crédito','Quiero pagar con el crédito aprobado'],['Pago contado','Quiero pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo']];
   return [['Añadir otra leche','¿Puedo añadir otro producto?'],['Consultar cotización','¿Cómo va mi cotización?'],['Solicitar descuento','Quiero solicitar descuento']];
 }
 function panelCasoPC3(){
@@ -316,7 +318,7 @@ function summaryView(q){
     <div class="kv"><span class="key">${q.estado==='CONFIRMADA'?'Stock reservado para este pedido':'Stock disponible ahora'}</span><span class="value">${q.estado==='CONFIRMADA'?reservadas+' cajas reservadas de lotes liberados':(q.items||[]).map(x=>`${x.producto_nombre}: ${x.disponibilidad?.disponibles??0} cajas`).join(' / ')}</span></div>
     ${q.estado==='CONFIRMADA'?`<div class="kv"><span class="key">Stock libre tras la reserva</span><span class="value">${(q.items||[]).map(x=>`${x.producto_nombre}: ${x.disponibilidad?.disponibles??0}`).join(' / ')} cajas libres para otros pedidos</span></div>`:''}
     <div class="kv"><span class="key">Descuento aplicado</span><span class="value">${q.descuento_pct}% ${ap?'(solicitud pendiente)':''}</span></div>
-    <div class="kv"><span class="key">Pago</span><span class="value">${esc(q.forma_pago.replaceAll('_',' '))}</span></div>
+    <div class="kv"><span class="key">Pago</span><span class="value">${esc(q.forma_pago==='ANTICIPO'?'Adelanto '+Number(q.porcentaje_anticipo??40)+' %':q.forma_pago.replaceAll('_',' '))}</span></div>
     <div class="kv"><span class="key">Entrega</span><span class="value">${esc(deliveries)}</span></div>
     <div class="kv"><span class="key">Subtotal sin IGV</span><span class="value">${money(q.calculo?.subtotal??q.subtotal)}</span></div>
     <div class="kv"><span class="key">IGV (18%)</span><span class="value">${money(q.calculo?.igv??q.igv)}</span></div>
@@ -357,7 +359,7 @@ function cerrarModal(){const dlg=$('#modal');if(dlg.open)dlg.close();}
 function formQuote(idProduct){const products=app.datos.productos;const anadir=!!idProduct&&quote()&&quote().estado!=='CONFIRMADA';modal(anadir?'Añadir producto a la cotización':'Nueva cotización',`<form id="modalQuoteForm" data-anadir="${anadir?'1':'0'}" class="form-grid"><label class="field wide">Producto<select name="producto">${products.map(p=>`<option value="${esc(p.id_producto)}" ${(idProduct||'PRD-001')===p.id_producto?'selected':''}>${esc(p.nombre)} · ${money(p.precio)}/caja</option>`).join('')}</select></label><label class="field wide">Cantidad de cajas<input name="cantidad" type="number" min="1" max="10000" value="300" required /></label><button type="submit" class="btn">Preparar cotización</button></form><p class="footnote">El agente verificará inventario, calidad y planes de producción.</p>`);}
 function formModificacion(){const q=quote();if(!q)return toast('Primero crea una cotización.',true);if(q.items?.length>1){toast('Esta cotización tiene varias líneas. Puedes decir en el chat: cambia UHT a 20 cajas o quita leche fresca.',true);return;}modal('Modificar cotización',`<form id="modalEditQuote" class="form-grid"><label class="field wide">Producto<select name="producto">${app.datos.productos.map(p=>`<option value="${esc(p.id_producto)}" ${p.id_producto===q.id_producto?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label><label class="field wide">Cantidad de cajas<input name="cantidad" type="number" value="${q.cantidad}" min="1" max="10000" required /></label><button type="submit" class="btn">Guardar nueva versión</button></form><p class="footnote">Cambiar producto o cantidad obliga a revisar las aprobaciones de descuentos y las entregas anteriores.</p>`);}
 function formDescuento(){if(!quote())return toast('Primero prepara una cotización.',true);modal('Solicitar descuento',`<form id="modalDiscount" class="form-grid"><label class="field wide">Porcentaje solicitado<input type="number" name="pct" step="0.5" min="0" max="12" value="8" required /></label><div class="notice wide">Hasta 5 %: agente, si se cumple margen. Más de 5 % y hasta 12 %: Jefatura Comercial; puede aprobar menos de lo solicitado.</div><button class="btn" type="submit">Presentar solicitud</button></form>`);}
-function formPago(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);modal('Condiciones de pago',`<p>Selecciona la modalidad de pago para ${money(q.total)}.</p><div class="chat-actions" style="padding-top:0">${button('Contado','data-pago="CONTADO"','primary')}${button('Crédito aprobado','data-pago="CREDITO"','secondary')}${button('Anticipo 40 % + saldo','data-pago="ANTICIPO"','secondary')}</div><p class="footnote">El anticipo es una política académica simulada. No registra un pago real.</p>`);}
+function formPago(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);modal('Condiciones de pago',`<p>Selecciona la modalidad de pago para ${money(q.total)}.</p><div class="chat-actions" style="padding-top:0">${button('Contado contra entrega','data-pago="CONTADO"','primary')}${button('Crédito aprobado','data-pago="CREDITO"','secondary')}<label>Adelanto (%) <input type="number" id="anticipoPct" min="1" max="100" step="1" placeholder="Ej. 25" value="${q.forma_pago==='ANTICIPO'?Number(q.porcentaje_anticipo??40):''}"></label>${button('Confirmar adelanto','data-pago="ANTICIPO"','secondary')}</div><p class="footnote">El anticipo es una política académica simulada. No registra un pago real.</p>`);}
 function formEntrega(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);if(q.items?.length>1){modal('Entregas por producto',`<p>Esta cotización incluye ${q.items.length} leches. Las fechas se validan para cada tipo y lote.</p><div class=\"chat-actions\">${button('Entregas por partes','data-quick-entrega=\"DOS_PARTES\"','primary')}${button('Todo junto','data-quick-entrega=\"TODO_DESPUES\"','secondary')}</div><p class=\"footnote\">Puedes negociar fechas precisas por chat.</p>`);return;}const d=q.disponibilidad;const f=d.planes?.[0]?.fecha_disponibilidad;const dp=f?String(f).slice(0,10):'';const hoy=app.datos.fecha_servidor;const manana=new Date(hoy+'T12:00:00Z');manana.setUTCDate(manana.getUTCDate()+1);const f1=ES_CASO_PC3?'2026-11-16':manana.toISOString().slice(0,10);const primero=Math.min(q.cantidad,d.disponibles);const segundo=q.cantidad-primero;
   modal('Proponer entregas y fechas',`<p>Pedido: <strong>${q.cantidad} cajas</strong>. Stock libre: <strong>${d.disponibles}</strong> · Producción prevista: <strong>${d.planificadas}</strong>.</p>
   <div class="chat-actions" style="padding:0 0 15px">${button('250 ahora + faltante después','data-quick-entrega="DOS_PARTES"','primary')}${button('Todo junto después','data-quick-entrega="TODO_DESPUES"','secondary')}</div>
@@ -435,7 +437,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   if(el.dataset.productoCotizar!==undefined)return formQuote(el.dataset.productoCotizar);
   if(el.dataset.abrirCotizacion!==undefined){app.cotizacionId=el.dataset.abrirCotizacion;app.view='chat';return cargar();}
   if(el.dataset.fast!==undefined){const k=el.dataset.fast;return ({catalogo:()=>elegirVista('productos'),cotizar:()=>formQuote(),nuevo_cliente:formCliente,credito:formCredito,modificar:formModificacion,descuento:formDescuento,pago:formPago,entrega:formEntrega})[k]?.();}
-  if(el.dataset.pago!==undefined)return run(async()=>{await action('definir_pago',{id_cotizacion:app.cotizacionId,modalidad:el.dataset.pago});cerrarModal();});
+  if(el.dataset.pago!==undefined)return run(async()=>{await action('definir_pago',{id_cotizacion:app.cotizacionId,modalidad:el.dataset.pago,porcentaje_anticipo:el.dataset.pago==='ANTICIPO'?Number($('#anticipoPct')?.value):undefined});cerrarModal();});
   if(el.dataset.quickEntrega!==undefined)return run(async()=>{await action('proponer_entrega',{id_cotizacion:app.cotizacionId,datos:{modo:el.dataset.quickEntrega}});cerrarModal();});
   if(el.dataset.confirmarDireccion!==undefined)return run(()=>action('confirmar_direccion',{id_cotizacion:app.cotizacionId,id_direccion:$('#direccionSeleccionada')?.value}));
   if(el.dataset.confirmarVentana!==undefined)return run(()=>action('confirmar_ventana',{id_cotizacion:app.cotizacionId,desde:$('#ventanaDesde')?.value,hasta:$('#ventanaHasta')?.value}));
