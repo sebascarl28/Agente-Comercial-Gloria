@@ -36,7 +36,7 @@ test('S15 excepción: nombre ausente bloquea POD y factura, conserva guía y reg
 });
 test('S15: hora ausente, receptor ficticio y confirmación incompleta en chat no crean POD',async()=>{
  const x=await despachado('s15-excepcion'),{r,a,g}=x;
- for(const name of ['nadie','N/A','pendiente','sin nombre','cliente','a las','1234'])assert.ok(errorConstancia({recibido_por:name,hora:'10:30'}),name);
+ for(const name of ['nadie','N/A','pendiente','sin nombre','cliente','a las','1234','no se sabe',{}])assert.ok(errorConstancia({recibido_por:name,hora:'10:30'}),name);
  assert.ok(errorConstancia({recibido_por:'J. Pérez, almacén',hora:''}));
  assert.equal((await recibirYFacturar(r,{...pod(x),hora:''})).bloqueado,true);
  const c=await chatTransporte(r,{...a,mensaje:'Entregado a las 10:30'});assert.match(c.mensaje,/Falta la aceptación/);
