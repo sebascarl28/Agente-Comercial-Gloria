@@ -91,3 +91,12 @@ Una grabación puede respaldar la exposición, pero no reemplaza la ejecución e
 El agente usa DeepSeek y Groq únicamente para interpretar lo que escribe el cliente (con reglas locales de respaldo). **El recorrido de la PC4 no usa IA**: preparar, despachar, liberar, facturar, conciliar y cobrar son acciones de reglas ejecutadas por personas o por el agente de reglas. El código del recorrido fue desarrollado con asistencia de Claude y revisado y probado por el grupo.
 
 **Prueba del horario en la interfaz final:** ejecutar `sql/08_ventana_recepcion.sql` en Supabase; abrir una sesión nueva; confirmar dirección y enviar «de 9:00 a 13:00». Verificar que el resumen muestre el horario, confirmar el pedido y cerrar preparación/embalaje. La guía debe indicar 09:00–13:00, salida prevista 08:05 y ETA 09:00 (55 min simulados). Si hay que planificar manualmente, el horario aparece bloqueado en la pantalla final de Transporte y la hora de salida es opcional. Una ventana temprana nunca permite llegada anterior a 08:00 ni salida anterior a 06:00. El caso PC4 preconfirmado y pedidos anteriores sin horario mantienen la ventana de respaldo; no se presume aceptación del cliente.
+
+## 9. Reloj simulado (adelantar la fecha «de hoy» solo en la simulación)
+
+Para probar casos que dependen del paso del tiempo (vencimientos de pagos, entregas programadas, fechas límite) sin esperar días reales:
+
+- **Cómo se usa:** en la cabecera, junto a la fecha, aparecen **+1 día**, **+7 días** y **Volver a hoy**. Se pueden pulsar varias veces (tope 365 días).
+- **Cómo funciona:** el navegador guarda los días por simulación y los envía en la cabecera `X-Demo-Dias`; `enSimulacion` (lib/db.js) los aplica con `lib/reloj.js` (AsyncLocalStorage, igual que la sesión demo). `fechaLimaHoy()` suma el desfase (también sobre la fecha de corte del caso PC3) y `ahoraSimulado()` lo aplica a los instantes (p. ej. `decidido_en`).
+- **Alcance:** solo adelanta (no hay desfase negativo). No toca la base de datos ni la hora real de auditoría (`creado_en`), de modo que la bitácora conserva cuándo ocurrió cada cosa realmente. Sin cabecera no hay desfase: producción no cambia.
+- **Límite conocido:** los textos que el servidor ya calculó con SQL `now()` (no con `fechaLimaHoy()`) siguen usando la hora real.
