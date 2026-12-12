@@ -8,7 +8,7 @@ import {respuesta,errorJson,metodo,falla,obligatorio} from '../lib/http.js';
 import {interpretar} from '../lib/ai.js';
 import {avanzarSeleccion} from '../lib/seleccion-productos.js';
 import {interpretarCambio} from '../lib/cambios-conversacion.js';
-import {repartoDosFechas,repartoPorProducto,fechasParcialesPorProducto,pideReparto,separarSolicitudMixta} from '../lib/entregas-conversacion.js';
+import {fechaInicialReparto,recordarReparto,baseRepartoPendiente,decidirRepartoPendiente,repartoDosFechas,repartoPorProducto,fechasParcialesPorProducto,pideReparto,separarSolicitudMixta} from '../lib/entregas-conversacion.js';
 import {pideOrientacion,recomendacionProducto,quierePedirLeche} from '../lib/orientacion.js';
 import {atenderFechaRelativa,aclararFechaCantidad,preguntaFechaDisponible,responderFechaDisponible} from '../lib/fechas-conversacion.js';
 import {interpretarPedidoNuevo,hayLineaNoReconocida} from '../lib/interpretacion-pedido.js';
@@ -81,7 +81,9 @@ function propuesta(q,estado){
   }
   if(s.faltante>0){
     estado.esperando='ELEGIR_ENTREGA';
-    return `Anoté ${q.cantidad} cajas de ${q.producto_nombre}. Tenemos ${s.inmediato} cajas listas y otras ${s.futuro} que estarán disponibles desde el ${fecha(s.fecha2)}, tras la revisión de Calidad. Te propongo ${s.inmediato} cajas desde el ${fecha(s.fecha1)} y las otras ${s.futuro} desde el ${fecha(s.fecha2)}; o las ${q.cantidad} juntas desde el ${fecha(s.fecha2)}. ¿Prefieres recibirlas por partes o todas juntas?`;
+    const b=baseRepartoPendiente(q,estado),f1=b?.primera||s.fecha1;
+    const f2=b&&b.disponible<=f1?sumarDias(f1,1):s.fecha2;
+    return `Anoté ${q.cantidad} cajas de ${q.producto_nombre}. Tenemos ${s.inmediato} cajas listas y otras ${s.futuro} que estarán disponibles desde el ${fecha(s.fecha2)}, tras la revisión de Calidad. Te propongo ${s.inmediato} cajas el ${fecha(f1)} y las otras ${s.futuro} el ${fecha(f2)}; o las ${q.cantidad} juntas desde el ${fecha(s.fecha2)}. ¿Prefieres recibirlas por partes o todas juntas?`;
   }
   estado.esperando='ELEGIR_FECHA';
   return `Perfecto, anoté ${q.cantidad} cajas de ${q.producto_nombre}. ¿Para qué fecha las necesitas? Si quieres, podemos añadir otro tipo de leche a esta misma cotización.`;
@@ -138,14 +140,19 @@ async function atender(req,res){
   estado.hoy=fechaLimaHoy();hoyRef=estado.hoy;
   recuperarContexto(Array.isArray(sesion.mensajes)?sesion.mensajes:[],estado,q);
   if(q&&!estado.producto)estado.producto=q.id_producto;
-  const interpretacion=await interpretar(texto,{
+  const idCotizacionInicial=q?.id_cotizacion;
+   const preferencia=recordarReparto(q,estado,Array.isArray(sesion.mensajes)?sesion.mensajes:[]);
+   if(preferencia)estado.preferencia_reparto=preferencia;
+   const repartoContextual=decidirRepartoPendiente(textoCliente,q,estado);
+   const interpretacion=repartoContextual?{accion:'conversar',motor:'reglas_contextuales',proveedor_ia:null}:await interpretar(texto,{
    cliente:contexto.cliente.razon_social,credito:contexto.cliente.linea_credito,fecha_hoy:estado.hoy,
    estado_negociacion:{producto:estado.producto,esperando:estado.esperando,cantidad_pendiente:estado.cantidad_pendiente,fecha_deseada:estado.fecha_deseada,cambio_multi:estado.cambio_multi,seleccion_productos:estado.seleccion_productos},
    cotizacion:q?{producto:q.producto_nombre,items:q.items?.map(x=>({id:x.id_producto,nombre:x.producto_nombre,cajas:x.cantidad})),cantidad:q.cantidad,descuento:q.descuento_pct,estado:q.estado,entrega_aceptada:q.entrega_aceptada,pago:q.forma_pago,entregas:q.entregas}:null,
    historial:Array.isArray(sesion.mensajes)?sesion.mensajes:[]
   });
   const confirmacion=confirmacionFlexible(textoCliente,interpretacion,estado);
-  if(confirmacion)texto=confirmacion.valor==='SI'?'sí':'no';
+  if(repartoContextual?.tipo==='aceptar')texto='sí';
+   else if(confirmacion)texto=confirmacion.valor==='SI'?'sí':'no';
   const d=leerTurno(texto,{estado,cotizacion:q,interpretacion});
   const productoDicho=productoExplicito(texto);
   if(!q && d.accion==='AGREGAR_PRODUCTO' && productoDicho && d.cantidad)d.accion='CANTIDAD';
@@ -187,7 +194,11 @@ async function atender(req,res){
    const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?interpretarVentana(textoCliente):null;
    const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
    const dosFechas=q&&!cerrado?repartoDosFechas(textoCliente,q,estado.hoy):null;
-   if(dosFechas){
+   if(repartoContextual&&repartoContextual.tipo!=='aceptar'){
+      if(repartoContextual.tipo==='aclarar')mensaje=repartoContextual.mensaje;
+      else if(repartoContextual.coincide){estado.esperando='ACEPTAR_ENTREGA';mensaje=siguienteNatural(q,estado);}
+      else {try{const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:repartoContextual.partes});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.confirmacion_final;delete estado.entrega_parcial;mensaje=r.mensaje;}catch(err){if(!Number(err.status)||Number(err.status)>=500)throw err;mensaje='No puedo ofrecer ese reparto: '+err.message+' No modifiqué la propuesta anterior.';}}
+    } else if(dosFechas){
      if(dosFechas.error){mensaje=dosFechas.error;delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}
      else if(dosFechas.aceptar&&!q.entrega_aceptada){const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}
      else if(dosFechas.aceptar){mensaje='Ya registramos tu aceptación de estas fechas. '+siguienteNatural(q,estado);}
@@ -490,7 +501,7 @@ async function atender(req,res){
      const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:estado.fecha_referencia.fecha});
      q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.fecha_referencia;mensaje=r.mensaje;
    } else if(estado.esperando==='ELEGIR_ENTREGA' && q && d.accion==='SI'){
-     const s=cobertura(q);mensaje=`Para registrar una propuesta, ¿prefieres ${s.inmediato} cajas primero y ${s.futuro} después de producción, o todas las ${q.cantidad} juntas desde el ${s.fecha2}?`;
+     const s=cobertura(q),b=baseRepartoPendiente(q,estado);mensaje=`Elige una opción: «por partes» (${s.inmediato} cajas el ${fecha(b?.primera||s.fecha1)} y ${s.futuro} después de producción) o «todo junto» (${q.cantidad} desde el ${fecha(s.fecha2)}). Aún no he registrado una propuesta.`;
    } else if(estado.esperando==='ELEGIR_FECHA' && q && d.accion==='SI' && esConfirmacionCorta(texto) && cobertura(q).faltante===0){
      const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:sumarDias(estado.hoy,1)});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
    } else if(estado.esperando==='ACEPTAR_ENTREGA' && q?.entregas?.length && !q.entrega_aceptada && (esConfirmacionCorta(texto)||esAceptacionEntrega(texto)||esAceptacionEntregaIA(texto,interpretacion))){
@@ -696,6 +707,7 @@ async function atender(req,res){
     mensaje=`No pude registrar esa operación: ${err.message}. ${q?siguienteNatural(q,estado):'Dime qué leche deseas.'}`;
   }
   if(q?.id_cotizacion)q=await detalleCotizacion(q.id_cotizacion);
+   if(q&&q.id_cotizacion!==idCotizacionInicial&&!q.entregas?.length){const p=fechaInicialReparto(textoCliente,q,estado.hoy);if(p){estado.preferencia_reparto=p;estado.fecha_deseada=p.primera;if(baseRepartoPendiente(q,estado)&&estado.esperando==='ELEGIR_ENTREGA')mensaje=propuesta(q,estado);}}
   const ahora=()=>new Date().toISOString();
   const mensajes=[...(Array.isArray(sesion.mensajes)?sesion.mensajes:[]),
    {rol:'cliente',texto:textoCliente,fecha:ahora()},
