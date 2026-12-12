@@ -1,10 +1,10 @@
-import {vistaTransporteEF} from './transporte-ui.js?v=ef8';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef9';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef8';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef8';
-import {produccionCalidad} from './recorrido-ui.js?v=ef8';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef9';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef9';
+import {produccionCalidad} from './recorrido-ui.js?v=ef9';
 const chatsAlmacen=new Map();
 import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
@@ -108,7 +108,7 @@ const MENSAJES_REC={
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
   facturar:r=>r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
-  registrar_cobro:()=>'Cobro registrado.',responder_cambio_entrega:r=>r.estado==='RECHAZADA_CLIENTE'?'Rechazaste la nueva entrega.':r.estado==='APLICADA'?'Aceptado: ya rige la promesa renegociada.':'Aceptaste la nueva entrega; falta la aprobación de Jefatura Comercial.',
+  registrar_cobro:r=>r.bloqueado?r.mensaje:r.duplicado?'Abono ya registrado.':'Cobro registrado.',responder_cambio_entrega:r=>r.estado==='RECHAZADA_CLIENTE'?'Rechazaste la nueva entrega.':r.estado==='APLICADA'?'Aceptado: ya rige la promesa renegociada.':'Aceptaste la nueva entrega; falta la aprobación de Jefatura Comercial.',
   decidir_cambio_entrega:r=>r.estado==='APLICADA'?'Aprobado: ya rige la promesa renegociada.':r.estado==='APROBADA_JEFATURA'?'Aprobado; falta la aceptación del cliente.':'Cambio de entrega rechazado.'
 };
 async function accionRecorrido(el){
@@ -125,7 +125,7 @@ async function accionRecorrido(el){
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],
-    cobrar:['registrar_cobro',{id_cxc:el.dataset.cxc,monto:Number($(`[data-cobro="${el.dataset.cxc}"]`)?.value),referencia:$(`[data-cobro-ref="${el.dataset.cxc}"]`)?.value||''}],
+    cobrar:['registrar_cobro',{id_cxc:el.dataset.cxc,monto:Number($(`[data-cobro="${el.dataset.cxc}"]`)?.value),referencia:$(`[data-cobro-ref="${el.dataset.cxc}"]`)?.value||'',fecha:$(`[data-cobro-fecha="${el.dataset.cxc}"]`)?.value||undefined}],
     cliente_acepta:['responder_cambio_entrega',{id_solicitud:sol,aceptar:true}],cliente_rechaza:['responder_cambio_entrega',{id_solicitud:sol,aceptar:false}],
     jefatura_aprueba:['decidir_cambio_entrega',{id_solicitud:sol,decision:'APROBAR',comentario}],jefatura_rechaza:['decidir_cambio_entrega',{id_solicitud:sol,decision:'RECHAZAR',comentario}]
   };
@@ -133,7 +133,7 @@ async function accionRecorrido(el){
   const [accion,extra]=par;
   const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:p.id_pedido,...extra}});
   app.recorrido=d.seguimiento;app.recorridoError=null;
-  toast((MENSAJES_REC[accion]||(()=>'Operación registrada.'))(d.resultado));
+  toast((MENSAJES_REC[accion]||(()=>'Operación registrada.'))(d.resultado),!!d.resultado.bloqueado);
   await cargar({silencioso:true,recorridoListo:true});
 }
 async function iniciarCasoPC4(){
