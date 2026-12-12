@@ -55,7 +55,7 @@ Pedido confirmado de La Alameda: 180 UHT + 60 evaporada 400 g + 120 fresca = 360
 | 10. Cobrar | Finanzas | Pedido cobrado; la deuda vigente del cliente baja a 0 |
 | Evidencia | — | Cumplimiento de la primera entrega **94.4 %**; OTIF original **INCUMPLIDO** (entrega tardía); OTIF renegociado **CUMPLIDO** |
 
-Las fechas se calculan solas respecto al día real (solo días hábiles, sin feriados, en el mes siguiente): con fecha real de noviembre de 2026 el día 1 es el lunes 14/12/2026 y el día 2 el martes 15/12/2026; con fecha real de diciembre pasan a enero de 2027 (18 y 19).
+Las fechas se calculan solas a partir del día real (hoy es el día de corte; las entregas caen en días hábiles, sin feriados): con fecha real viernes 11/12/2026 el día 1 es el lunes 14/12/2026 y el día 2 el martes 15/12/2026; con sábado 12/12/2026 pasan al martes 15 y miércoles 16.
 
 **Supuestos sintéticos del transporte** (`lib/transporte.js`; no son datos reales de Gloria): 1 caja ≈ 12 kg y 0.04 m³; flota de tres camiones (3 t / 14 m³, 8 t / 32 m³ y 15 t / 55 m³); ruta fija de 18 km y 55 min; ventanas de 08:00–12:00 y 12:00–16:00. No hay GPS, seguimiento en tiempo real ni transportista real. **Caso normal**: 100 cajas de UHT, sin excepción, factura de S/ 7,080.
 
