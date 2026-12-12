@@ -106,8 +106,8 @@ const MENSAJES_REC={
   embalar:()=> 'Embalaje confirmado. Transporte puede planificar la carga.',planificar_transporte:r=>'Almacén emitió '+r.numero+'. Guía disponible para el conductor.',salida_guia:r=>'Salida registrada con '+r.numero+'.',retraso:r=>'ETA actualizada: '+r.transporte.eta_actual,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
-  despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
-  facturar:r=>r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
+  despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:r=>r.bloqueado?r.mensaje:r.factura?'Entrega confirmada. Factura '+r.factura.numero+' emitida automáticamente.':'Entrega registrada.',
+  facturar:r=>r.bloqueado?r.mensaje:r.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Entrega cubierta por el anticipo; no se emitió una factura duplicada.',conciliar:r=>`Conciliación: ${String(r.estado).replaceAll('_',' ').toLowerCase()}.`,
   registrar_cobro:r=>r.bloqueado?r.mensaje:r.duplicado?'Abono ya registrado.':'Cobro registrado.',responder_cambio_entrega:r=>r.estado==='RECHAZADA_CLIENTE'?'Rechazaste la nueva entrega.':r.estado==='APLICADA'?'Aceptado: ya rige la promesa renegociada.':'Aceptaste la nueva entrega; falta la aprobación de Jefatura Comercial.',
   decidir_cambio_entrega:r=>r.estado==='APLICADA'?'Aprobado: ya rige la promesa renegociada.':r.estado==='APROBADA_JEFATURA'?'Aprobado; falta la aceptación del cliente.':'Cambio de entrega rechazado.'
 };
