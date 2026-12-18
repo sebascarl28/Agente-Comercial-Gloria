@@ -18,8 +18,8 @@ test('El chat no crea las líneas equivocadas y permite consultar el precio sin 
   }};
  globalThis.__testChat=mock;
  const dbCode="export const enSimulacion=(...a)=>globalThis.__testChat.enSimulacion(...a); export const uno=(...a)=>globalThis.__testChat.uno(...a); export const consulta=(...a)=>globalThis.__testChat.consulta(...a);";
- const serviceNames=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas'];
- const serviceCode=serviceNames.map(n=>`export const ${n}=(...a)=>globalThis.__testChat.${n}(...a);`).join('\n');
+ const serviceNames=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','solicitarMaximo','proponerEntrega','ofertaEntrega','registrarUbicacion','registrarAbono','direccionDeEntrega','ventanaDeEntrega','reabrirPedido','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas'];
+ const serviceCode=serviceNames.map(n=>n==='ofertaEntrega'?`export const ofertaEntrega=async(id,F)=>{const g=globalThis.__testChat;if(g.ofertaEntrega)return g.ofertaEntrega(id,F);const r=await g.proponerEntrega(id,{modo:'TODO_DESPUES',fecha:F});return {...r,escalera:{completo:true}};};`:`export const ${n}=(...a)=>globalThis.__testChat.${n}(...a);`).join('\n');
  const asUrl=x=>'data:text/javascript,'+encodeURIComponent(x);
  const hook=nodeModule.registerHooks({resolve(specifier,context,next){
    if(context.parentURL?.includes('/api/chat.js')&&specifier==='../lib/db.js')return {url:asUrl(dbCode),shortCircuit:true};

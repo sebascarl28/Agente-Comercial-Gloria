@@ -62,10 +62,11 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
  async aceptarEntrega(){this.q.entrega_aceptada=true;this.q.version++;return {mensaje:'Se aceptó el esquema de entrega propuesto.',cotizacion:this.actualizar()};},
  async definirPago(id,modo){this.q.forma_pago=modo;return {mensaje:modo==='CONTADO'?'Se seleccionó pago al contado.':'Se seleccionó crédito dentro de la línea aprobada.',cotizacion:this.actualizar()};},
  async confirmarDireccion(id,idDireccion){const d=this.direcciones.find(x=>x.id_direccion===idDireccion);assert.ok(d);Object.assign(this.q,{id_direccion:idDireccion,direccion:d.direccion,distrito:d.distrito,direccion_confirmada:true});this.q.version++;return {mensaje:`Dirección confirmada: ${d.direccion}, ${d.distrito}.`,cotizacion:this.actualizar()};},
+ async solicitarMaximo(id){return this.solicitarDescuento(id,12);},
  async solicitarDescuento(id,pct){this.q.aprobaciones=[{id_solicitud:'DESC-1',estado:'PENDIENTE_JEFATURA',solicitado_pct:pct}];this.q.estado='PENDIENTE_JEFATURA';return {mensaje:`Envié tu solicitud de ${pct} % a Jefatura Comercial.`,cotizacion:this.actualizar()};},
  async decidirDescuento(id,decision,pct){const s=this.q.aprobaciones[0];assert.equal(s.estado,'PENDIENTE_JEFATURA');assert.equal(decision,'APROBAR');calcularLineas(this.q.items.map(x=>({...x,...defs[x.id_producto],precio_unitario:defs[x.id_producto].precio})),pct);s.estado='OFERTADO';s.ofrecido_pct=Number(pct);return {mensaje:'Jefatura autorizó ofrecer el descuento.'};},
  async clienteRespondeDescuento(id,acepta){if(!acepta){this.q.aprobaciones[0].estado='RECHAZADA_CLIENTE';this.q.estado='EN_NEGOCIACION';return {mensaje:'Rechazaste la oferta de Jefatura; se puede renegociar.'};}this.q.aprobaciones[0].estado='ACEPTADA_CLIENTE';this.q.descuento_pct=this.q.aprobaciones[0].ofrecido_pct;this.q.estado='EN_NEGOCIACION';this.q.version++;return {mensaje:`Aceptaste el descuento de ${this.q.descuento_pct} %.`,cotizacion:this.actualizar()};},
- async confirmarVentana(id,desde,hasta){const {validarVentana}=await import('../lib/ventana-recepcion.js');const v=validarVentana(desde,hasta);Object.assign(this.q,{ventana_desde:v.desde,ventana_hasta:v.hasta,ventana_confirmada:true});this.habitual=v;return {mensaje:`Anotado: recibirán el pedido entre las ${v.desde} y las ${v.hasta}.`,cotizacion:this.actualizar()};},
+ async confirmarVentana(id,desde,hasta,{habitual=true}={}){const {validarVentana}=await import('../lib/ventana-recepcion.js');const v=validarVentana(desde,hasta);Object.assign(this.q,{ventana_desde:v.desde,ventana_hasta:v.hasta,ventana_confirmada:true});if(habitual)this.habitual=v;return {mensaje:`Anotado: recibirán el pedido entre las ${v.desde} y las ${v.hasta}.`,cotizacion:this.actualizar()};},
  async confirmarPedido(){assert.equal(this.q.ventana_confirmada,true,'no se confirma el pedido sin horario de recepción');
   assert.equal(this.q.entrega_aceptada,true);assert.equal(this.q.direccion_confirmada,true);assert.notEqual(this.q.forma_pago,'SIN_DEFINIR');
   assert.equal(this.q.aprobaciones.some(x=>['PENDIENTE_JEFATURA','OFERTADO'].includes(x.estado)),false);
@@ -75,8 +76,8 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
  }};
  m.reiniciar(false);globalThis.__casosChat=m;
  const dbCode="export const enSimulacion=(...a)=>globalThis.__casosChat.enSimulacion(...a);export const uno=(...a)=>globalThis.__casosChat.uno(...a);export const consulta=(...a)=>globalThis.__casosChat.consulta(...a);";
- const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
- const code=names.map(n=>`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
+ const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','solicitarMaximo','proponerEntrega','ofertaEntrega','registrarUbicacion','registrarAbono','direccionDeEntrega','ventanaDeEntrega','reabrirPedido','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
+ const code=names.map(n=>n==='ofertaEntrega'?`export const ofertaEntrega=async(id,F)=>{const g=globalThis.__casosChat;if(g.ofertaEntrega)return g.ofertaEntrega(id,F);const r=await g.proponerEntrega(id,{modo:'TODO_DESPUES',fecha:F});return {...r,escalera:{completo:true}};};`:`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
  const url=x=>'data:text/javascript,'+encodeURIComponent(x);
  const hook=nodeModule.registerHooks({resolve(specifier,ctx,next){
   if((ctx.parentURL?.includes('/api/chat.js')||ctx.parentURL?.includes('/api/gestion.js'))&&specifier==='../lib/db.js')return {url:url(dbCode),shortCircuit:true};
@@ -93,8 +94,8 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
    await paso('quiero 50 cajas de leche UHT',/50 cajas/i);
    await paso('el 27 de noviembre',/2026-11-27/);
    await paso('sí, acepto la propuesta',/pagar|cr[eé]dito|contado/i);
-   await paso('al contado',/descuento/i);
-   await paso('sin descuento',/direcci[oó]n|enviamos/i);
+   // Sin oferta de descuento: después del pago se pregunta la dirección.
+   await paso('al contado',/direcci[oó]n|enviamos/i);
   };
   // 1) Primera vez: el agente pregunta el horario de forma abierta; el cliente lo dice una vez.
   await hastaDireccion();
@@ -102,7 +103,9 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
   const abierta=await paso('sí',/horario.*recibir|recibir.*horario/i);
   assert.doesNotMatch(abierta.respuesta,/Confirmas que ese d[ií]a/i,'la primera vez no hay horario habitual que confirmar');
   assert.equal(abierta.cotizacion.ventana_confirmada,false);
-  const dicho=await paso('de 9 a 1 pm',/09:00 y las 13:00/);
+  // Horario nuevo: el agente pregunta si vale solo para este pedido o para todos.
+  await paso('de 9 a 1 pm',/solo para este pedido o para todos/i);
+  const dicho=await paso('para todos mis pedidos',/09:00 y las 13:00/);
   assert.deepEqual([m.q.ventana_desde,m.q.ventana_hasta,m.q.ventana_confirmada],['09:00','13:00',true]);
   assert.match(dicho.respuesta,/confirmas el pedido|resumen/i);
   await paso('sí, confirmo',/Pedido registrado/i);
@@ -118,9 +121,10 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
   m.reiniciar(false);
   await hastaDireccion();
   await paso('sí',/Confirmas que ese d[ií]a pueden recibir/i);
-  await paso('ese día solo puedo de 10 a 12',/10:00 y las 12:00/);
+  await paso('ese día solo puedo de 10 a 12',/solo para este pedido o para todos/i);
+  await paso('solo para este pedido',/10:00 y las 12:00/);
   assert.deepEqual([m.q.ventana_desde,m.q.ventana_hasta],['10:00','12:00']);
-  assert.deepEqual([m.habitual.desde,m.habitual.hasta],['10:00','12:00'],'el último horario pasa a ser el habitual');
+  assert.deepEqual([m.habitual.desde,m.habitual.hasta],['09:00','13:00'],'solo este pedido: el horario habitual no cambia');
   // 4) Un horario imposible no se acepta y se vuelve a preguntar.
   m.reiniciar(false);
   await hastaDireccion();
@@ -128,6 +132,8 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
   await paso('no',/en qu[eé] horario/i);
   const corto=await paso('de 10 a 10:30',/al menos 60 minutos/i);
   assert.equal(m.q.ventana_confirmada,false);
-  await paso('de 14 a 16',/14:00 y las 16:00/);
+  await paso('de 14 a 16',/solo para este pedido o para todos/i);
+  await paso('para todos',/14:00 y las 16:00/);
+  assert.deepEqual([m.habitual.desde,m.habitual.hasta],['14:00','16:00'],'para todos: pasa a ser el habitual');
  }finally{hook.deregister();globalThis.Date=DateReal;delete globalThis.__casosChat;if(key===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=key;}
 });

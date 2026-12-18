@@ -78,9 +78,9 @@ test('registro multiproducto valida todo antes de persistir',async()=>{
  assert.equal((await seguimiento(repo,'p',a)).picking_borrador.reduce((s,l)=>s+l.cajas,0),70);
 });
 
-test('acepta continuidad, error 2o y presentación de 410 g',()=>{
+test('acepta continuidad y presentación de 410 g',()=>{
  const p=['PRD-002','PRD-003'];
- for(const m of ['y 20 cajas de leche evaporada','2o cajas de leche evaporada','20 cajas de Leche Evaporada Gloria 410 g'])assert.equal(interpretarAlmacen(m,p).cajas,20);
+ for(const m of ['y 20 cajas de leche evaporada','20 cajas de Leche Evaporada Gloria 410 g'])assert.equal(interpretarAlmacen(m,p).cajas,20);
 });
 
 test('cero adicional no borra el total físico reportado',()=>{
@@ -149,3 +149,5 @@ test('incidencia crea tarea, bloquea cierre, revisión trazable habilita parcial
  assert.equal(repo.tablas.bitacora_eventos.filter(b=>b.detalle.tipo==='PICKING_INCIDENCIA_REVISADA').length,1);
  await m('Confirmar picking parcial');x=await s();assert.equal(x.cifras.preparado,60);assert.equal(x.cifras.despachado,0);assert.equal(x.guias.length,0);assert.equal(x.orquestacion.codigo,'CAMBIO_PENDIENTE');
 });
+
+test('cantidad con letra exige aclaración',()=>assert.equal(interpretarAlmacen('2o cajas de leche evaporada',['PRD-002'],'PRD-002').tipo,'ayuda'));

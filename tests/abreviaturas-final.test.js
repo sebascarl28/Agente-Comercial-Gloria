@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {normalizar} from '../lib/dialogo.js';import {interpretarAlmacen} from '../lib/almacen-chat.js';
+test('sinónimos y errores en palabras no cambian los números',()=>{assert.equal(normalizar('Quiero 50 cjs de frecsa'),'quiero 50 cajas de fresca');const r=interpretarAlmacen('Encontré 50 cjs de frecsa',['PRD-003'],'PRD-003');assert.equal(r.cajas,50);assert.equal(r.producto,'PRD-003');});

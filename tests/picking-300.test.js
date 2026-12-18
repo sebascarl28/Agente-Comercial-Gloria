@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {repoMemoria} from './repo_memoria.mjs';
+import {seguimiento,chatAlmacen,liberarProduccion,finalizarAlmacen,salirConGuia} from '../lib/recorrido.js';
+import {capacidadPicking} from '../lib/almacen-chat.js';
+import {loteDeProduccion} from '../lib/lotes-produccion.js';
+test('300 UHT juntas: 250 iniciales, 50 liberadas, recoger las 50 restantes sin duplicar',async()=>{
+ const id='PRD-001',r=repoMemoria({pedido:{id_pedido:'p',id_cliente:'c',estado:'PROGRAMADO_CONDICIONAL',total:21240,forma_pago:'CONTADO',cliente:{direccion:'Av. Ejemplo 123',distrito:'Ate'},lineas:[{id_producto:id,cajas:300,precio_unitario:60,descuento_pct:0}],entregas:[{id_producto:id,cajas:300,fecha:'2026-12-22'}]},reservado:[{id_producto:id,id_lote:'LOT-UHT-01',cajas:250,vence:'2027-06-10'}],produccion:[{id_producto:id,cajas:50,fecha_disponibilidad:'2026-12-18'}]});
+ const a={id_pedido:'p',hoy:'2026-12-18'};
+ assert.equal(capacidadPicking(await seguimiento(r,'p',a),id),250);
+ await chatAlmacen(r,{...a,mensaje:'Encontré 250 cajas de UHT'});
+ await liberarProduccion(r,{...a,fecha:a.hoy});
+ let s=await seguimiento(r,'p',a);
+ assert.equal(capacidadPicking(s,id),300);assert.match(s.picking_guia.texto,/50 cajas/);assert.match(s.picking_guia.texto,/PLAN-PRD-001/);
+ const m=await chatAlmacen(r,{...a,mensaje:'Encontré las 50 cajas restantes de UHT'});assert.match(m.mensaje,/300 de 300/);
+ s=await seguimiento(r,'p',a);assert.equal(s.picking_borrador[0].cajas,300);
+ await finalizarAlmacen(r,{...a,hoy:'2026-12-22'});s=await seguimiento(r,'p',{...a,hoy:'2026-12-22'});assert.equal(s.cifras.preparado,300);
+ await salirConGuia(r,{...a,hoy:'2026-12-22',id_guia:s.guia_pendiente.id});s=await seguimiento(r,'p',{...a,hoy:'2026-12-22'});assert.equal(s.cifras.despachado,300);assert.equal(r.inventario.salidas[0].cajas,300);assert.equal(s.lotes.length,0);
+});
+test('lote de producción trazable y posición separada',()=>{assert.deepEqual(loteDeProduccion({id_producto:'PRD-001',id_asignacion:42}),{id_lote:'LOT-PP-UHT-42',id_producto:'PRD-001',almacen:'ALM-ATE',vida_dias:180});});

@@ -62,6 +62,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
  async aceptarEntrega(){this.q.entrega_aceptada=true;this.q.version++;return {mensaje:'Se aceptó el esquema de entrega propuesto.',cotizacion:this.actualizar()};},
  async definirPago(id,modo){this.q.forma_pago=modo;return {mensaje:modo==='CONTADO'?'Se seleccionó pago al contado.':'Se seleccionó crédito dentro de la línea aprobada.',cotizacion:this.actualizar()};},
  async confirmarDireccion(id,idDireccion){const d=this.direcciones.find(x=>x.id_direccion===idDireccion);assert.ok(d);Object.assign(this.q,{id_direccion:idDireccion,direccion:d.direccion,distrito:d.distrito,direccion_confirmada:true});this.q.version++;return {mensaje:`Dirección confirmada: ${d.direccion}, ${d.distrito}.`,cotizacion:this.actualizar()};},
+ async solicitarMaximo(id){return this.solicitarDescuento(id,12);},
  async solicitarDescuento(id,pct){this.q.aprobaciones=[{id_solicitud:'DESC-1',estado:'PENDIENTE_JEFATURA',solicitado_pct:pct}];this.q.estado='PENDIENTE_JEFATURA';return {mensaje:`Envié tu solicitud de ${pct} % a Jefatura Comercial.`,cotizacion:this.actualizar()};},
  async decidirDescuento(id,decision,pct){const s=this.q.aprobaciones[0];assert.equal(s.estado,'PENDIENTE_JEFATURA');assert.equal(decision,'APROBAR');calcularLineas(this.q.items.map(x=>({...x,...defs[x.id_producto],precio_unitario:defs[x.id_producto].precio})),pct);s.estado='OFERTADO';s.ofrecido_pct=Number(pct);return {mensaje:'Jefatura autorizó ofrecer el descuento.'};},
  async clienteRespondeDescuento(id,acepta){if(!acepta){this.q.aprobaciones[0].estado='RECHAZADA_CLIENTE';this.q.estado='EN_NEGOCIACION';return {mensaje:'Rechazaste la oferta de Jefatura; se puede renegociar.'};}this.q.aprobaciones[0].estado='ACEPTADA_CLIENTE';this.q.descuento_pct=this.q.aprobaciones[0].ofrecido_pct;this.q.estado='EN_NEGOCIACION';this.q.version++;return {mensaje:`Aceptaste el descuento de ${this.q.descuento_pct} %.`,cotizacion:this.actualizar()};},
@@ -74,8 +75,8 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
  }};
  m.reiniciar(false);globalThis.__casosChat=m;
  const dbCode="export const enSimulacion=(...a)=>globalThis.__casosChat.enSimulacion(...a);export const uno=(...a)=>globalThis.__casosChat.uno(...a);export const consulta=(...a)=>globalThis.__casosChat.consulta(...a);";
- const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
- const code=names.map(n=>`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
+ const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','solicitarMaximo','proponerEntrega','ofertaEntrega','registrarUbicacion','registrarAbono','direccionDeEntrega','ventanaDeEntrega','reabrirPedido','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
+ const code=names.map(n=>n==='ofertaEntrega'?`export const ofertaEntrega=async(id,F)=>{const g=globalThis.__casosChat;if(g.ofertaEntrega)return g.ofertaEntrega(id,F);const r=await g.proponerEntrega(id,{modo:'TODO_DESPUES',fecha:F});return {...r,escalera:{completo:true}};};`:`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
  const url=x=>'data:text/javascript,'+encodeURIComponent(x);
  const hook=nodeModule.registerHooks({resolve(specifier,ctx,next){
   if((ctx.parentURL?.includes('/api/chat.js')||ctx.parentURL?.includes('/api/gestion.js'))&&specifier==='../lib/db.js')return {url:url(dbCode),shortCircuit:true};
@@ -127,7 +128,8 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('el preceio de cada tipo de leche cual es?',/Leche Evaporada.*Leche Fresca/i);
   await paso('la siguiente semana, para el proximo viernes',/2026-11-20/);
   await paso('claro, acepto la propuesta',/pagar|cr[eé]dito|contado/i);
-  await paso('bueno quiero usar mi credito',/descuento/i);
+  // El agente ya no ofrece descuento: después del pago pasa a la dirección. El cliente puede pedirlo igual.
+  await paso('bueno quiero usar mi credito',/direcci[oó]n|enviamos/i);
   await paso('quisiera hacer un 10 porciento de descuento',/Jefatura/i);
   assert.equal(m.q.aprobaciones[0].solicitado_pct,10);
   await m.decidirDescuento(idQ,'APROBAR',9);
@@ -200,7 +202,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   const separadas=await paso('el lunes',/15 cajas.*20 cajas/i);
   assert.deepEqual(separadas.cotizacion.entregas.map(x=>x.fecha),['2026-11-14','2026-11-16']);
   await paso('Acepto la entrega',/pagar|cr[eé]dito|contado/i);
-  await paso('con mi crédito aprobado',/descuento/i);
+  await paso('con mi crédito aprobado',/direcci[oó]n|enviamos/i); // el agente ya no ofrece descuento
   await paso('Quiero 8% de descuento',/Jefatura/i);
   await m.decidirDescuento(idQ,'APROBAR',8);
   await paso('Acepto el descuento',/direcci[oó]n/i);
@@ -235,7 +237,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('Sin descuento',/direcci[oó]n/i);
   await paso('Confirmo la dirección',/Confirmas el pedido/i);
   const normal=await paso('Confirmar pedido',/CONFIRMADA/);
-  assert.equal(normal.cotizacion.total,7080);assert.match(normal.respuesta,/7,080\.00/);assert.match(normal.respuesta,/150 cajas/);
+  assert.equal(normal.cotizacion.total,7080);assert.match(normal.respuesta,/7,080\.00/);assert.match(normal.respuesta,/100 cajas/);assert.equal(m.stock['PRD-001'],150);assert.doesNotMatch(normal.respuesta,/Stock liberado|lotes liberados/);
   // Caso 2 y 3 comparten cotización y mismo contexto de la sesión PC3.
   m.reiniciar(true);
   await paso('Quiero preparar el caso PC3 del informe',/360 cajas.*340/i);

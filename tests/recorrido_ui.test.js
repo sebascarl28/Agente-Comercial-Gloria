@@ -59,8 +59,8 @@ test('Mantenimiento usa los datos del caso y avisa cuando no hay caso; sin pedid
   const datos={escenario_pc3:{fecha_corte:'2026-12-11',capacidad_nominal:19200,capacidad_ajustada:17600,demanda_linea:18000,brecha_linea:400,referencia_produccion:'OP-EVA-1711',mantenimiento:[{id_evento:'VEN-CIE-001',duracion_horas:2}]}};
   const v=vistaMantenimiento(datos,{produccion:[{id_producto:'PRD-002',cajas:20,fecha_disponibilidad:MAR}]},h,n);
   for(const t of ['19,200','17,600','18,000','400 cajas','OP-EVA-1711','VEN-CIE-001','Jefatura de Planta'])assert.ok(v.includes(t),`Falta: ${t}`);
-  assert.ok(vistaMantenimiento(null,null,h,n).includes('Caso PC4'));
-  assert.ok(sinPedido(h).includes('Iniciar caso PC4'));
+  assert.ok(vistaMantenimiento(null,null,h,n).includes('No hay una incidencia'));
+  assert.ok(sinPedido(h).includes('Atención Comercial'));
 });
 
 test('Se puede abrir la guía de remisión, la factura y la nota de pedido como documentos',async()=>{

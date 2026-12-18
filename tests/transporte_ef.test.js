@@ -48,3 +48,14 @@ test('POD conversacional genera factura sin formulario',async()=>{
  await chatTransporte(r,{...a,mensaje:'Entregado a Juan Pérez a las 10:30'});
  const s=await seguimiento(r,'p',a);assert.equal(s.cifras.facturado,70);assert.equal(s.recepciones[0].constancia.recibido_por,'Juan Pérez');
 });
+
+test('el chofer confirma la salida con «sí» y no se repite',async()=>{
+ const r=caso();await prepararPedido(r,a);await finalizarAlmacen(r,a);
+ let s=await seguimiento(r,'p',a);const g=s.guia_pendiente;
+ const antes=await chatTransporte(r,{...a,id_guia:g.id,mensaje:'hola'});assert.match(antes.mensaje,/Confirmo salida/);
+ const c1=await chatTransporte(r,{...a,id_guia:g.id,mensaje:'sí'});assert.match(c1.mensaje,/Salida registrada/);
+ s=await seguimiento(r,'p',a);assert.equal(s.cifras.despachado,70);
+ const c2=await chatTransporte(r,{...a,id_guia:g.id,mensaje:'ok'});assert.match(c2.mensaje,/ya está registrada/);
+ s=await seguimiento(r,'p',a);assert.equal(s.cifras.despachado,70);
+ const despues=await chatTransporte(r,{...a,id_guia:g.id,mensaje:'hola'});assert.match(despues.mensaje,/Entregado a/);
+});

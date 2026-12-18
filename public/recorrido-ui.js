@@ -18,7 +18,7 @@ function otifCaja(titulo,o,h){
 const chip=(estado,h)=>{const [t,c]=ESTADO_PASO[estado]||[estado,'neutral'];return h.badge(t,c);};
 
 export function sinPedido(h,mensaje){
-  return `<div class="card empty rc-vacio">${h.esc(mensaje||'Todavía no hay un pedido confirmado para este cliente.')}<br/><small>Confirma un pedido en el chat o, en el modo «Caso PC4 · 360 cajas», usa el botón «Iniciar caso PC4».</small></div>`;
+  return `<div class="card empty rc-vacio">${h.esc(mensaje||'Todavía no hay un pedido confirmado para este cliente.')}<br/><small>Confirma un pedido desde Atención Comercial para comenzar su seguimiento.</small></div>`;
 }
 
 // Panel del chat: indicadores OTIF y línea de tiempo con responsable de cada paso.
@@ -39,7 +39,7 @@ export function mensajeCambioEntrega(rec,h,n){
   const fechas=[...new Set(lineas.map(l=>l.fecha))].sort();
   const porFecha=fechas.map(f=>`${total(lineas.filter(l=>l.fecha===f))} cajas el ${h.fechaLarga(f)}`).join(' y ');
   const detalleFalta=falta.map(l=>`${l.pedido-l.preparado} cajas de ${nom(n,l.id_producto)}`).join(' y ');
-  const faltaTxt='Necesitamos ajustar la programación de su pedido. ';
+  const faltaTxt='Necesitamos ajustar la programación de su pedido: '+rec.cifras.preparado+' de las '+rec.cifras.pedido+' cajas están preparadas. ';
   let estado='';
   if(s.aceptada_cliente&&s.estado==='PENDIENTE_JEFATURA')estado='Usted ya aceptó. Falta la aprobación de Jefatura Comercial.';
   else if(s.estado==='APROBADA_JEFATURA')estado='Jefatura Comercial ya aprobó el cambio. Falta su aceptación.';
@@ -70,12 +70,15 @@ export function vistaAlmacen(rec,h,n){
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.
 export function produccionCalidad(rec,h,n){
-  if(!rec.produccion?.length)return '';
+  if(!rec.produccion?.length&&!rec.liberaciones?.length)return '';
+  const historial=rec.liberaciones||[];
   const pendientes=rec.produccion.filter(p=>p.estado!=='LIBERADA');
   const fechas=pendientes.map(p=>p.fecha_disponibilidad).sort(),desde=fechas[0],hasta=fechas.at(-1);
   return `<section class="card rc-bloque"><h2>Producción asignada · liberación de Calidad</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas</th><th>Disponible desde</th><th>Estado</th></tr></thead><tbody>
   ${rec.produccion.map(p=>`<tr><td>${h.esc(nom(n,p.id_producto))}</td><td>${p.cajas}</td><td>${h.day(p.fecha_disponibilidad)}</td><td>${p.estado==='LIBERADA'?h.badge('Liberada por Calidad','success'):h.badge('Pendiente de Calidad','warn')}</td></tr>`).join('')}</tbody></table></div>
   ${pendientes.length?`<div class="rc-acciones"><label class="field">Fecha de liberación <input class="rc-num" style="width:150px" type="date" data-calidad-fecha value="${h.esc(hasta<rec.hoy?rec.hoy:hasta)}" min="${h.esc(desde<rec.hoy?rec.hoy:desde)}" aria-label="Fecha de liberación de Calidad"/></label>${h.button('Registrar liberación de Calidad','data-rec="liberar_calidad"','secondary')}</div>`:''}
+  ${rec.incorporacion_pendiente?h.button('Incorporar cajas liberadas al almacén','data-rec="liberar_calidad"','primary'):''}
+  ${historial.length?`<h3>Historial de liberaciones</h3>${historial.map(x=>`<p>${h.esc(x.id_plan)} · ${x.cajas} cajas · ${h.day(x.fecha)} · ${h.esc(x.responsable||'Calidad')}</p>`).join('')}`:''}
   <small class="rc-nota">Calidad (QM) es quien libera la producción. Sin liberación esas cajas no cuentan para preparar ni se pueden despachar, y no salen antes de su fecha de disponibilidad.</small></section>`;
 }
 
@@ -110,7 +113,7 @@ export function vistaTransporte(rec,h,n){
 // ---------- Agente de Mantenimiento ----------
 export function vistaMantenimiento(datos,rec,h,n){
   const e=datos?.escenario_pc3,m=e?.mantenimiento?.[0];
-  if(!e)return `${h.head('🛠','Agente de Mantenimiento','Impacto de paradas en la producción.')}<div class="notice">Este agente trabaja con el caso de la parada de la cerradora. Abre el modo «Caso PC4 · 360 cajas» (o el caso PC3) para ver su impacto.</div>`;
+  if(!e)return `${h.head('🛠','Agente de Mantenimiento','Impacto de paradas en la producción.')}<div class="notice">No hay una incidencia de mantenimiento registrada en esta sesión. Consulta el plan de producción y sus fechas.</div>`;
   const max=Math.max(e.capacidad_nominal,e.capacidad_ajustada,e.demanda_linea);
   const barra=(t,v,c)=>`<div class="rc-barra"><span>${h.esc(t)}</span><div><i class="${c}" style="width:${Math.round(v/max*100)}%"></i></div><b>${Number(v).toLocaleString('es-PE')} cajas</b></div>`;
   const prod=rec?.produccion?.[0];
@@ -124,24 +127,27 @@ export function vistaMantenimiento(datos,rec,h,n){
 }
 
 // ---------- Agente de Finanzas ----------
-export function vistaFinanzas(rec,h,n){
+export function vistaFinanzas(rec,h,n,ahora=null){
   const pendiente=rec.lineas.map(l=>({...l,por_facturar:l.entregado-l.facturado})).filter(l=>l.por_facturar>0);
   const monto=pendiente.reduce((t,l)=>t+l.por_facturar*l.precio_unitario*(1-l.descuento_pct/100),0);
   const fin=rec.finanzas||{};
   const panelAnt=fin.porcentaje>0?`<section class="card rc-bloque"><h2>Adelanto acordado · ${fin.porcentaje} %</h2><p>Requerido: <b>${h.money(fin.requerido)}</b> · Validado: ${h.money(fin.validado)} · Pendiente: ${h.money(fin.pendiente)}</p>${fin.pendiente>0?`<p>Finanzas debe verificar el abono (simulado). No se habilita la salida hasta cubrir el adelanto.</p><div class="rc-form"><label>Importe <input id="anticipoMonto" type="number" min="0.01" max="${fin.pendiente}" step="0.01" value="${fin.pendiente}"></label><label>Referencia de operación <input id="anticipoReferencia" maxlength="80" placeholder="Ej. OP-001"></label></div>${h.button('Validar abono y emitir factura','data-rec="registrar_anticipo"','primary')}`:'<p>Adelanto cubierto. Salida autorizada financieramente.</p>'}</section>`:'';
+  const decision=rec.decision_factura;
   const c=rec.conciliacion;
   const [ct,cc]=ESTADO_CONC[c?.estado]||['Sin conciliar','neutral'];
   return `${h.head('🏦','Agente de Finanzas','Facturación, cuentas por cobrar y conciliación.')}
   <div class="card rc-strip"><span><b>Total del pedido:</b> ${h.money(rec.pedido.total)} (con IGV)</span><span><b>Pago:</b> ${h.esc(rec.pedido.forma_pago)}</span><span><b>Saldo por cobrar:</b> ${h.money(rec.cifras.saldo_por_cobrar)}</span><span><b>Conciliación:</b> ${h.badge(ct,cc)}</span></div>
+  ${decision?`<section class="card rc-bloque"><h2>Decisión de facturación ${h.badge(decision.estado.replaceAll('_',' '),decision.estado==='PUEDE_FACTURARSE'?'success':'warn')}</h2><p>Pedido ${h.esc(decision.id_pedido)} · ERP: ${h.esc(decision.estado_erp)} · ${decision.aceptadas} / ${decision.pedido} cajas aceptadas</p><p>${h.esc(decision.motivo)} ${h.esc(decision.recomendacion)}</p><p><b>Impacto financiero:</b> ${pendiente.length?`por facturar ≈ ${h.money(monto*1.18)} con IGV; al emitir la factura nace una cuenta por cobrar por ese importe`:'no hay cajas aceptadas pendientes de facturar'}. La caja sube solo cuando se cobra (saldo por cobrar ${h.money(rec.cifras.saldo_por_cobrar)}).</p><p>Fuentes: ${h.esc(decision.fuentes.join(' · '))} · Consulta: ${h.day(decision.fecha_consulta)}${ahora?` a las ${h.esc(String(ahora).slice(11,16))} (hora simulada)`:''}</p><p>Constancias: ${h.esc(decision.ids_recepcion.join(', ')||'ninguna')} · Facturas: ${h.esc(decision.ids_factura.join(', ')||'ninguna')}</p><p>Autoriza: ${h.esc(decision.responsable)}. Precio por caja sin IGV; factura con IGV 18 %.</p></section>`:''}
   ${panelAnt}<div class="card rc-strip"><span>Facturado: <b>${h.money(fin.facturado??0)}</b></span><span>Cobrado: <b>${h.money(fin.cobrado??0)}</b></span><span>Por facturar: <b>${h.money(fin.por_facturar??0)}</b></span></div>
   <div class="rc-grid2"><section class="card rc-bloque"><h2>Facturas</h2>${rec.facturas.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>Fecha</th><th>Cajas</th><th>Total con IGV</th><th>Documento</th></tr></thead><tbody>${rec.facturas.map(f=>`<tr><td>${h.esc(f.numero)}<br/><small>${h.esc(f.id)}</small></td><td>${h.day(f.fecha)}</td><td>${fin.anticipos?.some(a=>a.id_factura===f.id)?'Anticipo':total(f.lineas)}</td><td>${h.money(f.total)}</td><td>${h.button('Ver documento',`data-doc="factura" data-id="${h.esc(f.id)}"`,'outline')}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3"><b>Total facturado</b></td><td><b>${h.money(rec.facturas.reduce((t,f)=>t+f.total,0))}</b></td><td></td></tr></tfoot></table></div>`:'<div class="card empty">Aún no hay facturas.</div>'}
   <p class="rc-nota">${pendiente.length?`Entregado sin facturar: ${total(pendiente.map(l=>({cajas:l.por_facturar})))} cajas (≈ ${h.money(monto*1.18)} con IGV).`:'No hay cajas entregadas pendientes de facturar.'}</p>
-  <div class="rc-acciones">${pendiente.length?h.button('Recuperar facturación pendiente','data-rec="facturar"','outline'):'<span class="ef-muted">Facturación automática por pago previo validado o entrega, según corresponda.</span>'}${rec.cifras.entregado===0&&rec.cifras.despachado>0&&rec.pedido.forma_pago==='CREDITO'?h.button('Intentar emitir factura','data-rec="facturar"','outline'):''}${h.button('Conciliar','data-rec="conciliar"','secondary')}</div></section>
+  <div class="rc-acciones">${pendiente.length?h.button(decision?.estado==='PUEDE_FACTURARSE'?'Autorizar y emitir factura':'Registrar revisión de facturación','data-rec="facturar"','outline'):'<span class="ef-muted">La entrega se valida automáticamente; Finanzas autoriza la emisión.</span>'}${rec.cifras.entregado===0&&rec.cifras.despachado>0&&rec.pedido.forma_pago==='CREDITO'?h.button('Intentar emitir factura','data-rec="facturar"','outline'):''}${h.button('Conciliar','data-rec="conciliar"','secondary')}</div></section>
   <section class="card rc-bloque"><h2>Cuentas por cobrar</h2>${rec.cuentas_por_cobrar.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>Monto</th><th>Vence</th><th>Saldo</th><th>Estado</th><th>Cobro</th></tr></thead><tbody>${rec.cuentas_por_cobrar.map(x=>`<tr><td>${h.esc(rec.facturas.find(f=>f.id===x.id_factura)?.numero||'—')}</td><td>${h.money(x.monto)}</td><td>${h.day(x.vencimiento)}</td><td>${h.money(x.saldo)}</td><td>${h.badge(x.estado==='COBRADA'?'Cobrada':x.estado==='PARCIAL'?'Parcial':'Pendiente',x.estado==='COBRADA'?'success':'warn')}</td><td>${x.saldo>0?`<input class="rc-num" type="number" min="0.01" max="${x.saldo}" step="0.01" data-cobro="${h.esc(x.id)}" value="${x.saldo}" aria-label="Monto a cobrar"/> <input data-cobro-ref="${h.esc(x.id)}" maxlength="80" placeholder="Referencia obligatoria" aria-label="Referencia del abono"> <input type="date" data-cobro-fecha="${h.esc(x.id)}" value="${h.esc(x.vencimiento)}" aria-label="Fecha del cobro simulado"> ${h.button('Validar cobro',`data-rec="cobrar" data-cxc="${h.esc(x.id)}"`,'primary')}`:'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Las cuentas por cobrar nacen al emitir cada factura.</div>'}
   <small class="rc-nota">Cobros simulados: no se mueve dinero real. En un pedido a crédito, lo cobrado libera la deuda vigente del cliente.</small></section></div>
+  <section class="card rc-bloque"><h2>Proyección de caja · cobros previstos</h2><p>Modificar la previsión no registra un cobro, no cambia el vencimiento contractual ni crea un asiento contable.</p>${(fin.proyeccion_cobros||[]).map(x=>`<div class="rc-form"><span>${h.money(x.saldo)} · ${h.esc(x.id_cxc)}</span><label>Fecha prevista<input type="date" data-proyeccion="${h.esc(x.id_cxc)}" value="${h.esc(x.fecha_prevista)}" min="${h.esc(rec.hoy)}"></label>${h.button('Actualizar previsión',`data-rec="proyectar_cobro" data-cxc="${h.esc(x.id_cxc)}"`,'outline')}</div>`).join('')||'<p>No hay cobros pendientes.</p>'}</section>
   <section class="card rc-bloque"><h2>Control financiero y evidencia</h2><p>ID pedido: ${h.esc(rec.pedido.id_pedido)}</p>${(rec.incidencias_pod||[]).map(i=>`<div class="notice ${i.resuelto?'':'error'}"><b>${i.resuelto?'Aceptación obtenida (intento anterior conservado)':'Bloqueado · falta constancia'}</b><p>${h.esc(i.mensaje)} · ${h.esc(i.guia||'Sin guía')} · Responsable: Transporte.</p></div>`).join('')}<p>${rec.cifras.entregado===0&&!fin.validado?'Factura bloqueada: falta aceptación de entrega (POD).':rec.cifras.entregado<rec.cifras.pedido?'Solo se factura el tramo recibido; el resto sigue pendiente de aceptación.':'Entregas registradas: Finanzas valida facturación y cobros.'}</p><p>La conciliación documental no equivale al cobro. Los abonos sin referencia no reducen la deuda.</p>${(fin.abonos_bloqueados||[]).map(b=>`<div class="notice ${b.resuelto?'':'error'}"><b>${b.resuelto?'Incidencia revisada':'Abono bloqueado'} · ${h.esc(rec.facturas.find(f=>f.id===rec.cuentas_por_cobrar.find(c=>c.id===b.id_cxc)?.id_factura)?.numero||'Cuenta por cobrar')}</b><p>${h.money(b.monto||0)} · Referencia ausente o inválida. ${b.resuelto?'Existe un cobro válido posterior para esa cuenta.':'Finanzas debe verificar el comprobante y registrar una referencia válida.'}</p></div>`).join('')||'<p>Sin abonos bloqueados.</p>'}<h3>Historial de cobros</h3>${rec.cobros.length?rec.cobros.map(x=>`<p>${h.day(x.fecha)} · ${h.money(x.monto)} · ${h.esc(x.medio||'SIMULADO')}</p>`).join(''):'<p>No hay cobros validados.</p>'}</section>
   ${c?conciliacionTabla(c,h,n):''}
-  <div class="rc-regla"><b>Decide solo:</b> facturar lo entregado si todo concilia. <b>Escala a:</b> Finanzas ante discrepancias entre pedido, guía y factura.</div>`;
+  <div class="rc-regla"><b>Agente:</b> comprueba evidencias y recomienda. <b>Finanzas:</b> autoriza la factura o revisa discrepancias.</div>`;
 }
 
 function conciliacionTabla(c,h,n){

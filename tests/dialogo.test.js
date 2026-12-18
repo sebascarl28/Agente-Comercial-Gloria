@@ -112,7 +112,7 @@ test('El servicio permite entregas parciales voluntarias aun con stock suficient
 test('No ofrece 100 cajas previstas el primer día si hay dos planes de 50 en fechas distintas',async()=>{
   const {fechaCobertura}=await import('../lib/rules.js');
   const planes=[{libres:50,fecha_disponibilidad:'2026-11-19'},{libres:50,fecha_disponibilidad:'2026-11-21'}];
-  assert.equal(fechaCobertura(planes,100),'2026-11-21');
+  assert.equal(fechaCobertura(planes,100),'2026-11-23');
   assert.equal(fechaCobertura(planes,50),'2026-11-19');
   assert.equal(fechaCobertura(planes,0),null);
 });

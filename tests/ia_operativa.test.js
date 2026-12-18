@@ -27,3 +27,8 @@ test('la IA no reinterpreta incidencias ni ceros ambiguos',async()=>{
   assert.equal(r.mensaje,mensaje);assert.equal(r.motor,'reglas_operativas');
  }
 });
+test('transporte: «sí» y «ok» llegan a las reglas sin consultar la IA',async()=>{
+ let llamadas=0;const opts={env:{DEEPSEEK_API_KEY:'test'},fetch:async()=>{llamadas++;return {ok:false};}};
+ for(const m of ['sí','Ok','confirmo','Dale.']){const r=await interpretarOperativo('transporte',m,rec,null,opts);assert.equal(r.mensaje,m);assert.equal(r.motor,'reglas_operativas');}
+ assert.equal(llamadas,0);
+});

@@ -11,3 +11,12 @@ test('recepción registrada activa tarea de factura',()=>assert.equal(decidirSig
 test('no se presume cobro',()=>assert.equal(decidirSiguiente(caso({despachado:360,entregado:360,facturado:360,saldo_por_cobrar:100},{conciliacion:{estado:'CONCILIADO'}})).codigo,'COBRO_PENDIENTE'));
 test('discrepancia exige persona',()=>assert.equal(decidirSiguiente(caso({},{conciliacion:{estado:'DISCREPANCIA'}})).requiere_persona,true));
 test('caso completo exige conciliación y saldo cero',()=>assert.equal(decidirSiguiente(caso({despachado:360,entregado:360,facturado:360},{conciliacion:{estado:'CONCILIADO'}})).codigo,'CASO_COMPLETO'));
+test('Torre de Control: lote en cuarentena y POD listo anteceden a picking y POD pendiente',()=>{
+  const base=caso({},{produccion:[{id_plan:'P1',id_producto:'PRD-003',estado:'CONDICIONAL'}]});
+  assert.equal(decidirSiguiente(base,{ahora:'2026-12-14T10:00',lotes:[{id_plan:'P1',id_lote:'L1',calidad:'EN_INSPECCION',pct_calidad:40}],ops:[]}).codigo,'CUARENTENA_EN_CURSO');
+  assert.equal(decidirSiguiente(base,{ahora:'2026-12-14T10:00',lotes:[{id_plan:'P1',id_lote:'L1',calidad:'EN_INSPECCION',puede_decidir:true}],ops:[]}).agente,'Calidad');
+  assert.equal(decidirSiguiente(base,{ahora:'2026-12-14T10:00',lotes:[],ops:[{id_plan:'P1',inicio:'2026-12-14T09:00',fin:'2026-12-14T12:00'}]}).codigo,'OP_EN_CURSO');
+  assert.equal(decidirSiguiente(base,{ahora:'2026-12-14T08:00',lotes:[],ops:[{id_plan:'P1',inicio:'2026-12-14T09:00',fin:'2026-12-14T12:00'}],insumos_bajos:[{nombre:'Botellas HDPE',productos:['PRD-003']}]}).codigo,'REPOSICION_PENDIENTE');
+  assert.equal(decidirSiguiente(caso({despachado:360}),{guias_descargadas:['g1']}).codigo,'POD_LISTO');
+  assert.equal(decidirSiguiente(caso({despachado:360})).codigo,'POD_PENDIENTE','sin contexto, el árbol de siempre');
+});

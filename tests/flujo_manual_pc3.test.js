@@ -7,11 +7,10 @@ import {readFileSync} from 'node:fs';
 const ui=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const chat=readFileSync(new URL('../api/chat.js',import.meta.url),'utf8');
 
-test('caso PC3 se puede iniciar escribiendo o con el botón de inicio',()=>{
-  assert.match(ui,/function solicitaCasoPC3\(texto/);
-  assert.match(ui,/sessionStorage\.setItem\(PENDIENTE_MENSAJE_PC3,msg\)/);
-  assert.match(ui,/location\.assign\('\/\?escenario=pc3'\)/);
-  assert.match(ui,/await sendChat\(\)/);
+test('portal de venta único: no redirige a escenarios históricos',()=>{
+  assert.match(ui,/const ESCENARIO=null/);
+  assert.doesNotMatch(ui,/location\.assign\('\/\?escenario=pc3'\)/);
+  assert.doesNotMatch(ui,/sessionStorage\.setItem\(PENDIENTE_MENSAJE_PC3,msg\)/);
 });
 
 test('la respuesta del caso PC3 se activa por intención de preparar, no solo por mencionarlo',()=>{
@@ -22,7 +21,7 @@ test('la respuesta del caso PC3 se activa por intención de preparar, no solo po
 });
 
 test('resumen final usa condiciones reales de la cotización confirmada',()=>{
-  const match=chat.match(/function resumenPedidoConversado\(q\)\{[\s\S]*?\n\}/);
+  const match=chat.match(/function resumenPedidoConversado\(q,vistaCliente=false\)\{[\s\S]*?\n\}/);
   assert.ok(match,'La función de resumen final debe existir');
   const fecha=fechaLarga;
   const nombres={'PRD-001':'leche UHT','PRD-002':'leche evaporada'};
@@ -37,7 +36,7 @@ test('resumen final usa condiciones reales de la cotización confirmada',()=>{
 });
 
 test('la cotización de 360 cajas distingue reservas de producción condicionada',()=>{
-  const f=chat.match(/function resumenPedidoConversado\(q\)\{[\s\S]*?\n\}/);
+  const f=chat.match(/function resumenPedidoConversado\(q,vistaCliente=false\)\{[\s\S]*?\n\}/);
   assert.ok(f);
   const resumen=new Function('respuestaTotalCotizacion','nombres','fecha',f[0]+';return resumenPedidoConversado;')(respuestaTotalCotizacion,
     {'PRD-001':'leche UHT','PRD-002':'leche evaporada','PRD-003':'leche fresca'},fechaLarga

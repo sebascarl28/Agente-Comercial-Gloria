@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {entregasCliente} from '../public/entregas-cliente.js';
+test('250 stock + 50 producción el mismo día son una única entrega de 300',()=>{const a=[{id_producto:'PRD-001',cajas:250,fecha:'2026-12-22',origen:'STOCK'},{id_producto:'PRD-001',cajas:50,fecha:'2026-12-22',origen:'PRODUCCION'}];assert.deepEqual(entregasCliente(a),[{id_producto:'PRD-001',cajas:300,fecha:'2026-12-22'}]);assert.equal(a.length,2);assert.equal(entregasCliente([a[0],{...a[1],fecha:'2026-12-28'}]).length,2);});

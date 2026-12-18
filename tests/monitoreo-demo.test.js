@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {elegirRutaDemo} from '../lib/transporte.js';import {posicionDemo,puntoDemo} from '../public/seguimiento-demo.js';
+test('elige la alternativa de menor tiempo que cumple ventana',()=>{const r=elegirRutaDemo('Cliente','08:00–12:00','08:00',true);assert.equal(r.ruta.id,'R1');assert.equal(r.ruta.tiempo_min,55);assert.equal(r.ruta.alternativas.length,3);});
+test('avance simulado no registra entrega',()=>{const g={estado:'DESPACHADA',transporte:{ruta:{tiempo_min:55},salida_registrada_en:'2026-12-19T12:00:00Z'}};assert.equal(posicionDemo(g,Date.parse('2026-12-19T12:01:00Z')).porcentaje,99);assert.equal(posicionDemo({...g,estado:'ENTREGADA'}).porcentaje,100);assert.deepEqual(puntoDemo(0),[52,120]);});

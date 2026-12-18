@@ -79,9 +79,10 @@
 }
 
 /* Separación de vistas: cliente (solo lo suyo) y personal de Gloria (agentes, jefatura, finanzas, evidencia) */
-body.modo-cliente [data-solo="personal"]{display:none!important}
+body.modo-cliente [data-solo="personal"],body.modo-cliente [data-solo="proveedor"],body.modo-personal [data-solo="proveedor"]{display:none!important}
+body.modo-proveedor [data-solo="personal"],body.modo-proveedor [data-solo="cliente"],body.modo-proveedor .side-link:not([data-solo="proveedor"]),body.modo-proveedor .sidebar-rule,body.modo-proveedor .ef-nav-label,body.modo-proveedor .side-group{display:none!important}
 body.modo-personal [data-solo="cliente"]{display:none!important}
-body.modo-cliente .top-tabs{visibility:hidden}
+body.modo-cliente .top-tabs,body.modo-proveedor .top-tabs{visibility:hidden}
 .role-switch{display:flex;background:#edf3fd;border-radius:12px;padding:3px;gap:2px}
 .role-btn{border:0;background:transparent;padding:8px 12px;border-radius:9px;font-size:12px;font-weight:700;color:var(--navy);white-space:nowrap}
 .role-btn.selected{background:var(--blue);color:#fff;box-shadow:0 3px 8px #1c65df30}
@@ -101,3 +102,5 @@ body.modo-cliente .top-tabs{visibility:hidden}
 .rc-form{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:12px;align-items:flex-end}
 .rc-form select{padding:7px 9px;border:1px solid #cbdcf4;border-radius:8px;min-width:220px}
 .rc-pod{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+.side-sub-link.side-sub-nivel2{padding-left:26px;font-size:12.5px}

@@ -89,18 +89,20 @@ En la revisión de main (commit 79793e5), el sistema genera factura y CxC cuando
 
 Comercial permite porcentaje entero de 1 a 100; 100 equivale a pago anticipado completo. El formulario requiere elegir el porcentaje; el chat lo solicita si no se indicó. Por ejemplo: “Quiero pagar con anticipo” → “¿Qué porcentaje?” → “25 %”; o “Adelanto del 75 %”. El porcentaje se congela al confirmar el pedido, se calcula sobre el importe total con IGV y genera las filas ANTICIPO_n y SALDO_n. Usa la columna existente porcentaje_anticipo.
 
-**Prueba manual (nueva sesión):** crea 100 cajas de UHT (S/ 7 080, sin descuento) y confirma fechas, dirección, ventana si habilitada, pago y cotización. En Almacén reporta las cajas y confirma preparación/embalaje. Si hay anticipo, el orquestador muestra Finanzas como tarea prioritaria y la salida queda bloqueada. En Finanzas registra referencia de abono única (p. ej. OP-025), importe acordado y confirma. Luego Transporte confirma salida y POD. Finanzas genera solo lo no cubierto, o registra aplicación del anticipo si el tramo ya está totalmente pagado. Comprueba factura, CxC y conciliación. Repite en sesiones distintas:
+**Aplicación al caso del examen** (`CASO_EXAMEN_ALAMEDA.md`): La Alameda paga a **crédito** el pedido de 300 cajas UHT (S/ 19 540,80 con IGV, 8 % de descuento) en dos entregas. No hay anticipo ni bloqueo de salida; cada POD habilita la factura de su tramo (FAC-001 S/ 18 889,44 y FAC-002 S/ 651,36) y nace una cuenta por cobrar a 30 días por cada una. La tabla muestra, con el mismo pedido, qué cambiaría con otra modalidad:
 
-| Modalidad | Factura por abono | Factura neta al POD | CxC al POD sin otros pagos |
+| Modalidad | Factura por abono | Facturado en las POD | CxC al POD sin otros pagos |
 |---|---:|---:|---:|
-| Crédito | 0 | 7080 | 7080 a 30 días |
-| Contado contra entrega | 0 | 7080 | 7080 al día |
-| Anticipo 20 % | 1416 | 5664 | 5664 |
-| Anticipo 25 % | 1770 | 5310 | 5310 |
-| Anticipo 50 % | 3540 | 3540 | 3540 |
-| Anticipo 75 % | 5310 | 1770 | 1770 |
-| Anticipo 100 % | 7080 | 0 | 0 |
+| **Crédito (el caso)** | 0 | 19 540,80 | 19 540,80 a 30 días |
+| Contado contra entrega | 0 | 19 540,80 | 19 540,80 al día |
+| Anticipo 20 % | 3 908,16 | 15 632,64 | 15 632,64 |
+| Anticipo 25 % | 4 885,20 | 14 655,60 | 14 655,60 |
+| Anticipo 50 % | 9 770,40 | 9 770,40 | 9 770,40 |
+| Anticipo 75 % | 14 655,60 | 4 885,20 | 4 885,20 |
+| Anticipo 100 % | 19 540,80 | 0 | 0 |
 
-Si el abono es parcial, registra otra referencia hasta completar el requerido. Una referencia repetida para el mismo importe devuelve el resultado anterior; una referencia reutilizada con otro importe se rechaza. Se conserva el historial de CxC pagada con saldo cero. No se mueve dinero ni se emiten CPE reales. Las referencias se controlan por pedido; no son un control bancario global. El estado de aplicación del anticipo no representa una entrega hasta registrar POD. Las pruebas de módulo se encuentran en tests/anticipos_flexibles.test.js. Los PR financieros #18/#19 no se fusionan todavía; se requieren adaptación y revisión independiente.
+Con anticipo, el orquestador muestra Finanzas como tarea prioritaria y la salida queda bloqueada hasta validar el abono con una referencia única.
+
+Si el abono es parcial, registra otra referencia hasta completar el requerido. Una referencia repetida para el mismo importe devuelve el resultado anterior; una referencia reutilizada con otro importe se rechaza. Se conserva el historial de CxC pagada con saldo cero. No se mueve dinero ni se emiten CPE reales. Las referencias se controlan por pedido; no son un control bancario global. El estado de aplicación del anticipo no representa una entrega hasta registrar POD. Las pruebas de módulo se encuentran en tests/anticipos_flexibles.test.js.
 
 **Verificación:** 65/65 pruebas seleccionadas ejecutadas en un entorno JavaScript con repositorio en memoria; 14 son nuevas y cubren anticipo variable, abonos parciales, bloqueo, reintentos, contado/crédito, aplicación en entregas parciales y conciliación. No equivale a ejecutar toda la suite Node ni a verificar Supabase/Vercel en navegador. No requiere un SQL nuevo si el esquema instalado incluye porcentaje_anticipo (sql/01). El pago previo para una condición ya pactada de contado contra entrega o crédito todavía requiere renegociación; no se simula recepción de pago fuera de la modalidad acordada. El POD y su facturación continúan en una transacción; la recuperación independiente ante error de facturación queda pendiente. El cálculo de anticipos aplica importes netos para la demo, sin emitir CPE electrónicos reales.
